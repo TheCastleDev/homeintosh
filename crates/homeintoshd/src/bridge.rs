@@ -5,7 +5,7 @@
 use crate::jobs;
 use crate::state::AppState;
 use futures_util::{SinkExt, StreamExt};
-use homeintosh_core::recipe::{parse_recipe, slugify};
+use homeintosh_core::recipe::parse_recipe;
 use homeintosh_core::Recipe;
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
@@ -16,16 +16,26 @@ use tracing::{info, warn};
 
 pub async fn run(state: Arc<AppState>) {
     loop {
-        let config = state.home.load_config().unwrap_or_default();
-        let Some(cloud) = config.cloud else {
+        let mut config = state.home.load_config().unwrap_or_default();
+        let Some(mut cloud) = config.cloud.clone() else {
             state.cloud_connected.store(false, Ordering::Relaxed);
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             continue;
         };
-        if cloud.url.trim().is_empty() || cloud.token.trim().is_empty() {
+        if cloud.url.trim().is_empty() {
             state.cloud_connected.store(false, Ordering::Relaxed);
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             continue;
+        }
+
+        if cloud.agent_id.as_deref().is_none_or(str::is_empty) {
+            cloud.agent_id = Some(uuid::Uuid::new_v4().simple().to_string());
+            config.cloud = Some(cloud.clone());
+            if let Err(error) = state.home.save_config(&config) {
+                warn!("could not persist this Mac's hub identity: {error:#}");
+                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                continue;
+            }
         }
 
         let agent_name = cloud
@@ -33,8 +43,8 @@ pub async fn run(state: Arc<AppState>) {
             .clone()
             .filter(|name| !name.trim().is_empty())
             .unwrap_or_else(computer_name);
-        let agent_id = slugify(&agent_name);
-        let url = agent_ws_url(&cloud.url, &cloud.token, &agent_id, &agent_name);
+        let agent_id = cloud.agent_id.clone().unwrap_or_default();
+        let url = agent_ws_url(&cloud.url, &agent_id, &agent_name);
 
         match tokio_tungstenite::connect_async(&url).await {
             Ok((socket, _)) => {
@@ -338,7 +348,7 @@ async fn find_recipe(state: &Arc<AppState>, id: &str) -> Option<Recipe> {
         .cloned()
 }
 
-fn agent_ws_url(base: &str, token: &str, id: &str, name: &str) -> String {
+fn agent_ws_url(base: &str, id: &str, name: &str) -> String {
     let base = base.trim_end_matches('/');
     let base = if let Some(rest) = base.strip_prefix("https://") {
         format!("wss://{rest}")
@@ -347,12 +357,7 @@ fn agent_ws_url(base: &str, token: &str, id: &str, name: &str) -> String {
     } else {
         base.to_string()
     };
-    format!(
-        "{base}/api/agent?token={}&agent={}&name={}",
-        encode(token),
-        encode(id),
-        encode(name)
-    )
+    format!("{base}/api/agent?agent={}&name={}", encode(id), encode(name))
 }
 
 fn encode(value: &str) -> String {

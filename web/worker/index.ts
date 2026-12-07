@@ -4,7 +4,6 @@ export interface Env {
   ASSETS: Fetcher;
   REGISTRY: DurableObjectNamespace<Registry>;
   HUB: DurableObjectNamespace<Hub>;
-  AGENT_TOKEN: string;
   DASHBOARD_TOKEN: string;
   GITHUB_TOKEN?: string;
   PUBLIC_ORIGIN?: string;
@@ -187,9 +186,6 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
   /* ---------------------------------------------------------------- */
 
   if (path === "/api/agent" && method === "GET") {
-    if (!env.AGENT_TOKEN) return json({ error: "AGENT_TOKEN is not configured" }, 503);
-    const token = url.searchParams.get("token") ?? "";
-    if (!safeEqual(token, env.AGENT_TOKEN)) return json({ error: "invalid agent token" }, 401);
     const agentId = slug(url.searchParams.get("agent") || "mac");
     const name = url.searchParams.get("name") || agentId;
     const target = new URL(request.url);
@@ -199,8 +195,6 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
   }
 
   if (path === "/api/hub/ws" && method === "GET") {
-    const user = await sessionUser(request, env, url);
-    if (!user) return unauthorized();
     const target = new URL(request.url);
     target.pathname = "/ws";
     target.search = "?role=browser";
@@ -208,14 +202,10 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
   }
 
   if (path === "/api/agents" && method === "GET") {
-    const user = await sessionUser(request, env, url);
-    if (!user) return unauthorized();
-    return json({ agents: await hub.agents() });
+    return json({ agents: await hub.agents() }, 200, PUBLIC_HEADERS);
   }
 
   if (path === "/api/command" && method === "POST") {
-    const user = await sessionUser(request, env, url);
-    if (!user) return unauthorized();
     const body = (await request.json()) as {
       agentId?: string;
       action?: string;
@@ -998,6 +988,7 @@ async function publishRecipe(
 ): Promise<RecipeRecord> {
   const id = slug(body.id || body.name || "");
   if (!id) throw new Error("recipe needs a name or id");
+  if (!body.creator?.trim()) throw new Error("recipe needs the original developer or repository owner");
   if (!body.bin_url && !body.git_url && !body.app_url) {
     throw new Error("recipe needs a download link (bin or app) or a git repository");
   }

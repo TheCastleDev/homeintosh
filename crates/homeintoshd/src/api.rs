@@ -59,6 +59,7 @@ struct RepoRequest {
 #[derive(Deserialize)]
 struct ConnectRequest {
     url: String,
+    #[serde(default)]
     token: String,
     #[serde(default)]
     name: Option<String>,
@@ -296,6 +297,7 @@ async fn connect(
         url: url.clone(),
         token: request.token,
         agent_name: request.name,
+        agent_id: None,
     });
     let repo_url = format!("{url}/api/repo.json");
     if !config.repos.iter().any(|repo| repo.url == repo_url) {

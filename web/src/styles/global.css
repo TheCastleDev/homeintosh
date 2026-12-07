@@ -1,5 +1,7 @@
 /* Homeintosh — clean, system-first interface */
 
+/* A calmer macOS inspired storefront: clear hierarchy, generous spacing and native controls. */
+
 :root {
   --bg: #f5f6f7;
   --bg-elevated: #fbfbfc;
@@ -30,6 +32,39 @@
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: light;
+}
+
+/* Landing and navigation refinement */
+.site-header { height: 68px; }
+.header-inner { gap: 30px; }
+.brand-mark { width: 34px; height: 34px; border-radius: 11px; }
+.tabs { padding: 4px; border-radius: 12px; }
+.tab { padding: 7px 15px; border-radius: 9px; }
+.intro { padding: 42px; gap: 38px; border: 1px solid var(--border); border-radius: 24px; background: radial-gradient(ellipse at 4% 5%, var(--accent-soft), transparent 48%), var(--surface); box-shadow: var(--shadow-md); }
+.intro h1 { font-size: clamp(38px, 5vw, 58px); line-height: 1.04; letter-spacing: -.055em; }
+.intro .lede { max-width: 560px; font-size: 17px; line-height: 1.6; }
+.intro-aside { padding: 22px; border: 1px solid var(--border); border-radius: 18px; background: color-mix(in srgb, var(--surface-2) 55%, var(--surface)); }
+.step { padding: 12px 0; }
+.step-num { width: 28px; height: 28px; border-radius: 9px; }
+.intro-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 13px; margin-top: 24px; }
+.btn-download { min-height: 46px; padding: 0 20px; border-radius: 12px; box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 25%, transparent); font-size: 14px; font-weight: 650; }
+.download-note { color: var(--muted); font-size: 12px; }
+.toolbar { margin: 30px 0 20px; gap: 16px; }
+.search { min-height: 44px; border-radius: 12px; }
+.filter { padding: 8px 13px; border-radius: 10px; }
+.filter-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.filter-note { color: var(--faint); font-size: 11px; }
+.recipe-card { border-radius: 17px; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+.recipe-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+.panel, .dialog { border-radius: 18px; }
+button, input, select, textarea { accent-color: var(--accent); }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent-border); outline-offset: 2px; }
+@media (max-width: 760px) {
+  .intro { padding: 26px 20px; border-radius: 19px; }
+  .intro h1 { font-size: 38px; }
+  .intro-aside { padding: 17px; }
+  .intro-actions { align-items: flex-start; flex-direction: column; }
+  .header-inner { gap: 10px; }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -2002,4 +2037,35 @@ main {
     flex-direction: column;
     align-items: flex-start;
   }
+}
+
+/* Final landing overrides */
+.site-header { height: 68px; }
+.header-inner { gap: 30px; }
+.brand-mark { width: 34px; height: 34px; border-radius: 11px; }
+.tabs { padding: 4px; border-radius: 12px; }
+.tab { padding: 7px 15px; border-radius: 9px; }
+.intro { padding: 42px; gap: 38px; border: 1px solid var(--border); border-radius: 24px; background: radial-gradient(ellipse at 4% 5%, var(--accent-soft), transparent 48%), var(--surface); box-shadow: var(--shadow-md); }
+.intro h1 { font-size: clamp(38px, 5vw, 58px); line-height: 1.04; letter-spacing: -.055em; }
+.intro .lede { max-width: 560px; font-size: 17px; line-height: 1.6; }
+.intro-aside { padding: 22px; border: 1px solid var(--border); border-radius: 18px; background: color-mix(in srgb, var(--surface-2) 55%, var(--surface)); }
+.step { padding: 12px 0; }
+.step-num { width: 28px; height: 28px; border-radius: 9px; }
+.intro-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 13px; margin-top: 24px; }
+.btn-download { min-height: 46px; padding: 0 20px; border-radius: 12px; box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 25%, transparent); font-size: 14px; font-weight: 650; }
+.download-note { color: var(--muted); font-size: 12px; }
+.toolbar { margin: 30px 0 20px; gap: 16px; }
+.search { min-height: 44px; border-radius: 12px; }
+.filter { padding: 8px 13px; border-radius: 10px; }
+.recipe-card { border-radius: 17px; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+.recipe-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+.panel, .dialog { border-radius: 18px; }
+button, input, select, textarea { accent-color: var(--accent); }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent-border); outline-offset: 2px; }
+@media (max-width: 760px) {
+  .intro { padding: 26px 20px; border-radius: 19px; }
+  .intro h1 { font-size: 38px; }
+  .intro-aside { padding: 17px; }
+  .intro-actions { align-items: flex-start; flex-direction: column; }
+  .header-inner { gap: 10px; }
 }

@@ -78,7 +78,7 @@ interface User {
 }
 
 type View = "discover" | "favorites" | "activity" | "publish";
-type Filter = "all" | "app" | "bin" | "git" | "installed";
+type Filter = "app" | "bin" | "git" | "installed";
 type ToastKind = "info" | "success" | "error";
 
 interface Draft {
@@ -119,7 +119,7 @@ const state = {
   activeAgentId: localStorage.getItem(AGENT_KEY) ?? "",
   jobs: new Map<string, Job>(),
   view: "discover" as View,
-  filter: "all" as Filter,
+  filters: new Set<Filter>(),
   search: "",
   selectedId: null as string | null,
   dialogTab: "about" as "about" | "comments",
@@ -420,10 +420,15 @@ function visibleRecipes(scope: View): Recipe[] {
   if (scope === "favorites") {
     list = list.filter((recipe) => state.favorites.has(recipe.id));
   }
-  if (state.filter === "app") list = list.filter((recipe) => recipe.app);
-  if (state.filter === "bin") list = list.filter((recipe) => recipe.bin);
-  if (state.filter === "git") list = list.filter((recipe) => recipe.git);
-  if (state.filter === "installed") list = list.filter((recipe) => installedRecord(recipe.id));
+  const installKinds = [...state.filters].filter((filter) => filter !== "installed");
+  if (installKinds.length) {
+    list = list.filter((recipe) =>
+      installKinds.some((filter) =>
+        filter === "app" ? Boolean(recipe.app) : filter === "bin" ? Boolean(recipe.bin) : Boolean(recipe.git),
+      ),
+    );
+  }
+  if (state.filters.has("installed")) list = list.filter((recipe) => installedRecord(recipe.id));
   const needle = state.search.trim().toLowerCase();
   if (needle) {
     list = list.filter((recipe) => {
@@ -503,12 +508,6 @@ function renderAgentPicker(): void {
   const select = el<HTMLSelectElement>("agent-select");
   const dot = el("agent-dot");
 
-  if (!state.user) {
-    picker.hidden = true;
-    empty.hidden = true;
-    return;
-  }
-
   if (!state.agents.length) {
     picker.hidden = true;
     empty.hidden = false;
@@ -569,7 +568,7 @@ function recipeCard(recipe: Recipe): string {
         <div class="pkg-icon">${icon}</div>
         <div class="card-titles">
           <h3>${escapeHtml(recipe.name)}</h3>
-          <p class="card-by">${escapeHtml(recipe.owner_handle || recipe.creator || recipe.id)} · v${escapeHtml(recipe.version)}</p>
+          <p class="card-by">Por ${escapeHtml(recipe.creator || "desarrollador sin especificar")} · mantiene ${escapeHtml(recipe.owner_handle || "autoría desconocida")} · v${escapeHtml(recipe.version)}</p>
           ${badges.length ? `<div class="card-badges">${badges.join("")}</div>` : ""}
         </div>
         <button class="fav-btn${favorite ? " is-on" : ""}" type="button" data-action="favorite" data-id="${escapeHtml(recipe.id)}" aria-label="${favorite ? "Quitar de favoritos" : "Añadir a favoritos"}" title="${favorite ? "Quitar de favoritos" : "Añadir a favoritos"}">${favorite ? "♥" : "♡"}</button>
@@ -885,7 +884,8 @@ function renderRecipeDialog(): void {
       <div class="recipe-facts">
         <div class="fact"><span>Versión</span><b>${escapeHtml(recipe.version)}</b></div>
         <div class="fact"><span>Licencia</span><b>${escapeHtml(recipe.license || "—")}</b></div>
-        <div class="fact"><span>Creador</span><b>${escapeHtml(recipe.owner_handle || recipe.creator || "—")}</b></div>
+        <div class="fact"><span>Desarrollador original</span><b>${escapeHtml(recipe.creator || "—")}</b></div>
+        <div class="fact"><span>Mantenedor en Homeintosh</span><b>${escapeHtml(recipe.owner_handle || "—")}</b></div>
         <div class="fact"><span>Instalaciones</span><b>${recipe.installs}</b></div>
         <div class="fact"><span>Variantes</span><b>${[recipe.app ? "app" : "", recipe.bin ? "binaria" : "", recipe.git ? "fuente" : ""].filter(Boolean).join(", ") || "—"}</b></div>
         <div class="fact"><span>Actualizada</span><b>${relativeTime(recipe.updated_at)}</b></div>
@@ -944,7 +944,8 @@ function renderRecipeDialog(): void {
         <div class="titles">
           <h2>${escapeHtml(recipe.name)}</h2>
           <p class="sub">
-            ${recipe.creator ? `<span>${escapeHtml(recipe.creator)}</span><span class="sep">·</span>` : ""}
+            ${recipe.creator ? `<span>Por ${escapeHtml(recipe.creator)}</span><span class="sep">·</span>` : ""}
+            ${recipe.owner_handle ? `<span>Mantenida por ${escapeHtml(recipe.owner_handle)}</span><span class="sep">·</span>` : ""}
             <span>${escapeHtml(recipe.id)}</span>
             ${recipe.homepage ? `<span class="sep">·</span><a href="${safeUrl(recipe.homepage)}" target="_blank" rel="noreferrer noopener">Sitio web ↗</a>` : ""}
             ${recipe.github ? `<span class="sep">·</span><a href="${safeUrl(recipe.github)}" target="_blank" rel="noreferrer noopener">GitHub ↗</a>` : ""}
@@ -985,7 +986,6 @@ function requireAuth(): boolean {
 }
 
 async function dispatch(action: string, recipe: Recipe, variant?: string): Promise<void> {
-  if (!requireAuth()) return;
   const agent = activeAgent();
   if (!agent) {
     toast("Conecta Homeintosh en tu Mac para poder instalar.", "error");
@@ -1154,10 +1154,9 @@ async function logout(): Promise<void> {
   state.user = null;
   state.isAdmin = false;
   state.favorites.clear();
-  state.agents = [];
-  state.activeAgentId = "";
-  localStorage.removeItem(AGENT_KEY);
   disconnectWS();
+  await loadAgents();
+  connectWS();
   renderAll();
   toast("Has cerrado la sesión.", "info");
 }
@@ -1172,10 +1171,6 @@ async function loadRecipes(): Promise<void> {
 }
 
 async function loadAgents(): Promise<void> {
-  if (!state.token) {
-    state.agents = [];
-    return;
-  }
   try {
     const response = await api<{ agents: Agent[] }>("/api/agents");
     state.agents = response.agents;
@@ -1195,7 +1190,7 @@ async function loadSession(): Promise<void> {
     state.user = null;
     state.isAdmin = false;
     state.favorites.clear();
-    state.agents = [];
+    await loadAgents();
     return;
   }
   try {
@@ -1209,7 +1204,7 @@ async function loadSession(): Promise<void> {
     state.user = null;
     state.isAdmin = false;
     state.favorites.clear();
-    state.agents = [];
+    await loadAgents();
   }
 }
 
@@ -1218,10 +1213,9 @@ async function loadSession(): Promise<void> {
 // ------------------------------------------------------------------ //
 
 function connectWS(): void {
-  if (!state.token) return;
   disconnectWS();
   const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-  const url = `${protocol}//${location.host}/api/hub/ws?token=${encodeURIComponent(state.token)}`;
+  const url = `${protocol}//${location.host}/api/hub/ws`;
   let socket: WebSocket;
   try {
     socket = new WebSocket(url);
@@ -1243,8 +1237,10 @@ function connectWS(): void {
   });
 
   socket.addEventListener("close", () => {
-    if (state.ws === socket) state.ws = null;
-    scheduleWSReconnect();
+    if (state.ws === socket) {
+      state.ws = null;
+      scheduleWSReconnect();
+    }
   });
 
   socket.addEventListener("error", () => {
@@ -1253,10 +1249,10 @@ function connectWS(): void {
 }
 
 function scheduleWSReconnect(): void {
-  if (!state.token || state.wsRetry !== null) return;
+  if (state.wsRetry !== null) return;
   state.wsRetry = window.setTimeout(() => {
     state.wsRetry = null;
-    if (state.token && !state.ws) connectWS();
+    if (!state.ws) connectWS();
     loadAgents().then(scheduleRender).catch(() => undefined);
   }, 3200);
 }
@@ -1365,7 +1361,7 @@ function bind(): void {
 
   el("agent-empty").addEventListener("click", () => {
     toast(
-      "Abre Homeintosh en tu Mac, ve a Conexión y enlaza el hub. O ejecuta: homeintosh connect https://homeintosh.thecastledev.es <token>",
+      "Instala y abre Homeintosh en tu Mac; el daemon se conecta automáticamente al hub.",
       "info",
       "Conectar una Mac",
     );
@@ -1380,9 +1376,19 @@ function bind(): void {
   el("filters").addEventListener("click", (event) => {
     const button = (event.target as HTMLElement).closest<HTMLElement>("[data-filter]");
     if (!button) return;
-    state.filter = (button.dataset.filter as Filter) ?? "all";
+    const filter = button.dataset.filter;
+    if (filter === "all") {
+      state.filters.clear();
+    } else if (filter === "app" || filter === "bin" || filter === "git" || filter === "installed") {
+      if (state.filters.has(filter)) state.filters.delete(filter);
+      else state.filters.add(filter);
+    }
     document.querySelectorAll<HTMLElement>(".filter").forEach((item) => {
-      item.classList.toggle("is-active", item.dataset.filter === state.filter);
+      const active = item.dataset.filter === "all"
+        ? state.filters.size === 0
+        : state.filters.has(item.dataset.filter as Filter);
+      item.classList.toggle("is-active", active);
+      item.setAttribute("aria-pressed", String(active));
     });
     renderRecipes();
   });
@@ -1716,7 +1722,7 @@ async function submitPublish(event: Event): Promise<void> {
     id: id || name,
     name: name || id,
     version: valueOf("f-version") || "0.0.0",
-    creator: valueOf("f-creator") || state.user?.handle || "",
+    creator: valueOf("f-creator"),
     description: valueOf("f-description"),
     homepage: valueOf("f-homepage") || undefined,
     license: valueOf("f-license") || undefined,
@@ -1772,8 +1778,9 @@ async function boot(): Promise<void> {
   }
   if (state.token) {
     await loadSession();
-    if (state.user) connectWS();
   }
+  await loadAgents();
+  connectWS();
   renderAll();
   state.bootDone = true;
 }

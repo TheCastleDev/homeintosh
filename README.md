@@ -31,8 +31,8 @@ Durable Object Registry                    homeintosh daemon
                                           ~/.homeintosh
 ```
 
-El daemon **nunca abre puertos hacia Internet**: se conecta él al hub. Eso lo hace
-seguro detrás de cualquier router o red corporativa.
+El daemon **nunca abre puertos hacia Internet**: se conecta él al hub. La app enlaza
+automáticamente el hub público sin pedir un token ni cambios en el router.
 
 ## Requisitos
 
@@ -60,7 +60,7 @@ La API local escucha en `http://127.0.0.1:7788`.
 ### Conectar una Mac al hub
 
 ```bash
-./target/release/homeintosh connect https://homeintosh.thecastledev.es <AGENT_TOKEN>
+./target/release/homeintosh connect https://homeintosh.thecastledev.es
 ./target/release/homeintosh serve
 ```
 
@@ -158,6 +158,9 @@ compilar recetas `git` en runners macOS Intel.
 
 ## Panel web
 
+Consultar el catálogo e instalar, actualizar o quitar programas desde la web no requiere
+cuenta. Hace falta iniciar sesión para publicar recetas y usar funciones asociadas a una cuenta.
+
 ```bash
 cd web
 npm install
@@ -176,7 +179,6 @@ En producción (`web/.prod.vars` o `wrangler secret`):
 
 | Nombre | Uso |
 | --- | --- |
-| `AGENT_TOKEN` | Autoriza a los daemons a conectarse al hub. |
 | `DASHBOARD_TOKEN` | Token de administrador para la API. |
 | `GITHUB_TOKEN` | Opcional, mejora el límite de la importación de GitHub. |
 | `PUBLIC_ORIGIN` | Origen público del panel. |
@@ -199,4 +201,4 @@ tiempo real y el catálogo web funcionan de extremo a extremo en macOS Intel.
 
 ## Licencia
 
-MIT.
+El código de Homeintosh no incluye una licencia de software; todos los derechos quedan reservados. El repositorio de recetas de la comunidad es un proyecto aparte. Cada receta debe indicar la licencia real del software que describe; 0BSD es una opción muy permisiva para proyectos propios.

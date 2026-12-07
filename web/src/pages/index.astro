@@ -74,6 +74,13 @@ import "../styles/global.css";
               <div><strong id="stat-installs">—</strong><span>instalaciones</span></div>
               <div><strong id="stat-agents">—</strong><span>Macs conectadas</span></div>
             </div>
+            <div class="intro-actions">
+              <a class="btn btn-primary btn-download" href="https://github.com/TheCastleDev/homeintosh/releases/latest/download/Homeintosh-macos-intel.zip">
+                <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 18v2h14v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                Descargar para Mac Intel
+              </a>
+              <span class="download-note">App y daemon · compilación de GitHub Actions</span>
+            </div>
           </div>
           <aside class="intro-aside">
             <div class="steps">
@@ -101,9 +108,8 @@ import "../styles/global.css";
             </div>
             <details class="connect-help">
               <summary>Conectar una Mac</summary>
-              <p>En la terminal de tu Mac:</p>
-              <code>homeintosh connect https://homeintosh.thecastledev.es &lt;token&gt;</code>
-              <p class="muted">Después arranca el daemon con <code>homeintosh serve</code>.</p>
+              <p>Instala Homeintosh y abre la app. Se conecta al hub y sincroniza el catálogo automáticamente.</p>
+              <p class="muted">La app inicia el daemon local al abrirse; no tienes que copiar tokens ni abrir puertos.</p>
             </details>
           </aside>
         </div>
@@ -114,14 +120,17 @@ import "../styles/global.css";
               <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8" />
               <path d="m16 16 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
             </svg>
-            <input id="search-input" type="search" placeholder="Buscar por nombre, etiqueta o creador" autocomplete="off" />
+            <input id="search-input" type="search" placeholder="Buscar por nombre, etiqueta o desarrollador" autocomplete="off" />
           </div>
-          <div class="filters" id="filters">
-            <button class="filter is-active" data-filter="all">Todo</button>
-            <button class="filter" data-filter="app">Apps</button>
-            <button class="filter" data-filter="bin">Binario</button>
-            <button class="filter" data-filter="git">Desde fuente</button>
-            <button class="filter" data-filter="installed">Instaladas</button>
+          <div class="filter-wrap">
+            <div class="filters" id="filters" aria-label="Filtros combinables">
+              <button class="filter is-active" data-filter="all" aria-pressed="true">Todo</button>
+              <button class="filter" data-filter="app" aria-pressed="false">App</button>
+              <button class="filter" data-filter="bin" aria-pressed="false">Binario</button>
+              <button class="filter" data-filter="git" aria-pressed="false">Compilar</button>
+              <button class="filter" data-filter="installed" aria-pressed="false">Instaladas</button>
+            </div>
+            <span class="filter-note">Combina varios tipos</span>
           </div>
         </div>
 
@@ -218,8 +227,8 @@ import "../styles/global.css";
                 <input id="f-version" name="version" placeholder="14.1.1" />
               </label>
               <label class="field">
-                <span>Creador</span>
-                <input id="f-creator" name="creator" placeholder="tu usuario" />
+                <span>Desarrollador original</span>
+                <input id="f-creator" name="creator" placeholder="persona o equipo que creó el proyecto" required />
               </label>
               <label class="field span-2">
                 <span>Descripción corta</span>
@@ -231,7 +240,8 @@ import "../styles/global.css";
               </label>
               <label class="field">
                 <span>Licencia</span>
-                <input id="f-license" name="license" placeholder="MIT" />
+                <input id="f-license" name="license" placeholder="La declarada por el software original" />
+                <small class="hint">Usa la licencia del proyecto enlazado. Para software propio, 0BSD es una opción muy permisiva.</small>
               </label>
               <label class="field span-2">
                 <span>Etiquetas</span>

@@ -1,20 +1,21 @@
 import SwiftUI
+import AppKit
 
 enum Hint {
-    static let bg = Color(hex: 0x0A0C0A)
-    static let bgSoft = Color(hex: 0x0E110D)
-    static let panel = Color(hex: 0x111510)
-    static let panel2 = Color(hex: 0x171C15)
-    static let line = Color(hex: 0x242B21)
-    static let lineStrong = Color(hex: 0x333C2E)
-    static let text = Color(hex: 0xEDF2E5)
-    static let muted = Color(hex: 0x8D9987)
-    static let muted2 = Color(hex: 0x6D7868)
-    static let cream = Color(hex: 0xF4F1E4)
-    static let lime = Color(hex: 0xC9F76F)
-    static let limeDim = Color(hex: 0x9DC45A)
-    static let amber = Color(hex: 0xFFC46B)
-    static let red = Color(hex: 0xFF8378)
+    static let bg = Color(nsColor: .windowBackgroundColor)
+    static let bgSoft = Color(nsColor: .underPageBackgroundColor)
+    static let panel = Color(nsColor: .controlBackgroundColor)
+    static let panel2 = Color(nsColor: .textBackgroundColor)
+    static let line = Color(nsColor: .separatorColor)
+    static let lineStrong = Color(nsColor: .gridColor)
+    static let text = Color(nsColor: .labelColor)
+    static let muted = Color(nsColor: .secondaryLabelColor)
+    static let muted2 = Color(nsColor: .tertiaryLabelColor)
+    static let cream = Color(nsColor: .labelColor)
+    static let lime = Color.accentColor
+    static let limeDim = Color.accentColor.opacity(0.78)
+    static let amber = Color(nsColor: .systemOrange)
+    static let red = Color(nsColor: .systemRed)
 
     static let mono = Font.system(size: 11, weight: .medium, design: .monospaced)
     static let monoSmall = Font.system(size: 9.5, weight: .medium, design: .monospaced)
@@ -162,7 +163,7 @@ struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(Hint.bg)
+            .foregroundStyle(Color.white)
             .padding(.horizontal, 13)
             .frame(height: 30)
             .background(Hint.lime.opacity(configuration.isPressed ? 0.8 : 1))

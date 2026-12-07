@@ -13,7 +13,6 @@ struct ContentView: View {
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 1000, minHeight: 660)
         .background(Hint.bg)
-        .preferredColorScheme(.dark)
         .overlay(alignment: .bottom) {
             if let toast = store.toast {
                 ToastView(toast: toast)
@@ -136,7 +135,7 @@ struct SidebarView: View {
                 Text("homeintosh")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Hint.text)
-                Text("taps for intel macs")
+                Text("Gestor de aplicaciones")
                     .font(Hint.monoSmall)
                     .tracking(0.6)
                     .foregroundStyle(Hint.muted2)
@@ -223,19 +222,19 @@ struct DetailView: View {
 
     private var title: String {
         switch store.view {
-        case .discover: return "Recetas del hub"
-        case .installed: return "Instalado en esta Mac"
-        case .activity: return "Trabajos y progreso"
-        case .connection: return "Daemon, hub y repositorios"
+        case .discover: return "Explorar aplicaciones"
+        case .installed: return "Aplicaciones instaladas"
+        case .activity: return "Actividad"
+        case .connection: return "Ajustes y repositorios"
         }
     }
 
     private var eyebrow: String {
         switch store.view {
-        case .discover: return "homeintosh // discover"
-        case .installed: return "~/.homeintosh/cellar"
-        case .activity: return "jobs // live"
-        case .connection: return "config // websocket"
+        case .discover: return "CATÁLOGO"
+        case .installed: return "EN ESTE MAC"
+        case .activity: return "PROGRESO"
+        case .connection: return "AJUSTES"
         }
     }
 }
@@ -787,7 +786,7 @@ struct ConnectionView: View {
                 SectionTitle(
                     eyebrow: "config // daemon + cloud",
                     title: "Tu Mac y su hub",
-                    subtitle: "El daemon diala hacia Cloudflare por WebSocket, así que funciona detrás de NAT sin abrir puertos. El token de agente autoriza esta Mac."
+                    subtitle: "Homeintosh se conecta automáticamente al hub al abrirse. Funciona detrás de NAT y no requiere tokens ni cambios en el router."
                 )
                 daemonCard
                 hubCard
@@ -868,35 +867,20 @@ struct ConnectionView: View {
                     }
                 }
 
-                field("URL del hub", text: $store.hubURL, placeholder: "https://homeintosh.thecastledev.es")
                 HStack(spacing: 10) {
-                    field("Token de agente", text: $store.hubToken, placeholder: "AGENT_TOKEN", secure: true)
-                    field("Nombre de esta Mac", text: $store.hubName, placeholder: "Mac de Alejandro")
-                }
-
-                HStack {
-                    Button {
-                        store.connectHub()
-                    } label: {
-                        if store.connecting {
-                            HStack(spacing: 7) {
-                                ProgressView().controlSize(.small).scaleEffect(0.7)
-                                Text("Conectando…")
-                            }
-                        } else {
-                            Label("Conectar y sincronizar", systemImage: "bolt.horizontal")
-                        }
-                    }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .disabled(store.connecting)
-
-                    if let cloud = store.status?.cloud, cloud.configured, let url = cloud.url {
-                        Text(url)
-                            .font(Hint.monoSmall)
-                            .foregroundStyle(Hint.muted2)
-                            .lineLimit(1)
+                    Image(systemName: "globe.americas.fill")
+                        .foregroundStyle(Hint.lime)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(store.status?.cloud.url ?? "https://homeintosh.thecastledev.es")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Hint.text)
+                        Text("Identidad de esta Mac gestionada automáticamente")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Hint.muted)
                     }
                     Spacer()
+                    Button("Sincronizar ahora") { store.refreshRepositories() }
+                        .buttonStyle(.bordered)
                 }
             }
         }

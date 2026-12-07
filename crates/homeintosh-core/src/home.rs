@@ -41,6 +41,8 @@ pub struct CloudConfig {
     pub token: String,
     #[serde(default)]
     pub agent_name: Option<String>,
+    #[serde(default)]
+    pub agent_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -76,9 +78,27 @@ impl Home {
                     last_sync: None,
                     recipe_count: 0,
                 }],
-                cloud: None,
+                cloud: Some(CloudConfig {
+                    url: "https://homeintosh.thecastledev.es".into(),
+                    token: String::new(),
+                    agent_name: None,
+                    agent_id: None,
+                }),
             };
             home.save_config(&config)?;
+        } else {
+            // Existing installations join the public hub automatically, without asking
+            // users to copy a shared secret into the app or terminal.
+            let mut config = home.load_config()?;
+            if config.cloud.is_none() {
+                config.cloud = Some(CloudConfig {
+                    url: "https://homeintosh.thecastledev.es".into(),
+                    token: String::new(),
+                    agent_name: None,
+                    agent_id: None,
+                });
+                home.save_config(&config)?;
+            }
         }
         Ok(home)
     }

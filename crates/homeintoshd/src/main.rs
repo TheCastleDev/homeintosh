@@ -68,7 +68,7 @@ enum Command {
     /// Connect this machine to a Homeintosh web hub.
     Connect {
         url: String,
-        token: String,
+        token: Option<String>,
         #[arg(long)]
         name: Option<String>,
     },
@@ -288,8 +288,9 @@ async fn main() -> Result<()> {
             let mut config = home.load_config()?;
             config.cloud = Some(homeintosh_core::CloudConfig {
                 url: url.clone(),
-                token,
+                token: token.unwrap_or_default(),
                 agent_name: name,
+                agent_id: None,
             });
             let repo_url = format!("{url}/api/repo.json");
             if !config.repos.iter().any(|repo| repo.url == repo_url) {
