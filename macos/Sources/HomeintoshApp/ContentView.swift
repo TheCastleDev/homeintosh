@@ -35,113 +35,52 @@ struct SidebarView: View {
     @EnvironmentObject private var store: Store
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            brand
-                .padding(.horizontal, 18)
-                .padding(.top, 20)
-                .padding(.bottom, 24)
-
-            VStack(spacing: 3) {
+        List(selection: Binding<SidebarItem?>(
+            get: { store.view },
+            set: { if let item = $0 { store.view = item } }
+        )) {
+            Section("Homeintosh") {
                 ForEach(SidebarItem.allCases) { item in
-                    Button {
-                        store.view = item
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: item.symbol)
-                                .font(.system(size: 13, weight: .medium))
-                                .frame(width: 18)
+                    Label {
+                        HStack {
                             Text(item.title)
-                                .font(.system(size: 13, weight: .medium))
                             Spacer()
                             if item == .activity, !store.activeJobs.isEmpty {
                                 Text("\(store.activeJobs.count)")
-                                    .font(Hint.monoSmall)
-                                    .foregroundStyle(Hint.bg)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 1)
-                                    .background(Hint.lime)
-                                    .clipShape(Capsule())
+                                    .foregroundStyle(.secondary)
                             }
                         }
-                        .foregroundStyle(store.view == item ? Hint.lime : Hint.muted)
-                        .padding(.horizontal, 11)
-                        .frame(height: 34)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(store.view == item ? Hint.lime.opacity(0.09) : Color.clear)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .strokeBorder(store.view == item ? Hint.lime.opacity(0.16) : .clear)
-                        )
-                        .contentShape(Rectangle())
+                    } icon: {
+                        Image(systemName: item.symbol)
                     }
-                    .buttonStyle(.plain)
+                    .tag(item)
                 }
             }
-            .padding(.horizontal, 10)
-
-            Spacer()
-
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    StatusDot(online: store.daemonOnline)
-                    Text(store.daemonOnline ? "daemon local" : "daemon parado")
-                        .font(Hint.monoSmall)
-                        .tracking(0.8)
-                        .foregroundStyle(store.daemonOnline ? Hint.text : Hint.muted2)
-                    Spacer()
-                    if let status = store.status {
-                        Text("v\(status.version)")
-                            .font(Hint.monoSmall)
-                            .foregroundStyle(Hint.muted2)
-                    }
-                }
-                HStack(spacing: 8) {
-                    StatusDot(online: store.status?.cloud.connected ?? false)
-                    Text(hubLabel)
-                        .font(Hint.monoSmall)
-                        .tracking(0.6)
-                        .foregroundStyle(Hint.muted2)
-                        .lineLimit(1)
+        }
+        .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom) {
+            VStack(alignment: .leading, spacing: 6) {
+                Label(store.daemonOnline ? "Daemon activo" : "Daemon detenido", systemImage: store.daemonOnline ? "checkmark.circle.fill" : "pause.circle")
+                    .foregroundStyle(store.daemonOnline ? .primary : .secondary)
+                Label(catalogLabel, systemImage: "books.vertical")
+                    .foregroundStyle(.secondary)
+                if let status = store.status {
+                    Text("Versión \(status.version)")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
                 }
             }
+            .font(.callout)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
-            .background(Hint.panel.opacity(0.7))
-            .overlay(alignment: .top) { Rectangle().fill(Hint.line).frame(height: 1) }
-        }
-        .background(Hint.bgSoft)
-    }
-
-    private var hubLabel: String {
-        guard let cloud = store.status?.cloud else { return "hub sin configurar" }
-        if !cloud.configured { return "hub sin configurar" }
-        return cloud.connected ? "hub conectado" : "hub reconectando"
-    }
-
-    private var brand: some View {
-        HStack(spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(Hint.lime.opacity(0.06))
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .strokeBorder(Hint.lime.opacity(0.5), lineWidth: 1)
-                Image(systemName: "house")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Hint.lime)
-            }
-            .frame(width: 32, height: 32)
-            VStack(alignment: .leading, spacing: 0) {
-                Text("homeintosh")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Hint.text)
-                Text("Gestor de aplicaciones")
-                    .font(Hint.monoSmall)
-                    .tracking(0.6)
-                    .foregroundStyle(Hint.muted2)
-            }
+            .background(.bar)
         }
     }
+
+    private var catalogLabel: String {
+        store.status?.cloud.configured == true ? "Catálogo Homeintosh" : "Catálogo sin configurar"
+    }
+
 }
 
 // MARK: - Detail router
@@ -151,8 +90,6 @@ struct DetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Rectangle().fill(Hint.line).frame(height: 1)
             Group {
                 switch store.view {
                 case .discover: DiscoverView()
@@ -163,100 +100,43 @@ struct DetailView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(Hint.bg)
-    }
-
-    private var header: some View {
-        HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(eyebrow)
-                    .font(Hint.monoSmall)
-                    .tracking(1.6)
-                    .foregroundStyle(Hint.limeDim)
-                Text(title)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Hint.text)
-            }
-            Spacer()
-            if !store.activeJobs.isEmpty {
-                Button {
-                    store.view = .activity
-                } label: {
-                    HStack(spacing: 7) {
-                        ProgressView().controlSize(.small).tint(Hint.lime)
-                        Text("\(store.activeJobs.count) en curso")
-                            .font(Hint.monoSmall)
-                    }
-                    .foregroundStyle(Hint.lime)
-                }
-                .buttonStyle(.plain)
-            }
-            if store.starting {
-                HStack(spacing: 6) {
+        .background(Color(nsColor: .windowBackgroundColor))
+        .navigationTitle(store.view.title)
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                if store.starting {
                     ProgressView().controlSize(.small)
-                    Text("arrancando daemon…")
-                        .font(Hint.monoSmall)
-                        .foregroundStyle(Hint.muted)
+                } else if !store.daemonOnline {
+                    Button("Iniciar daemon") { Task { await store.start() } }
                 }
-            } else if !store.daemonOnline {
                 Button {
-                    Task { await store.start() }
+                    store.refreshRepositories()
                 } label: {
-                    Label("Reintentar daemon", systemImage: "arrow.clockwise")
+                    Label("Sincronizar", systemImage: "arrow.clockwise")
                 }
-                .buttonStyle(GhostButtonStyle())
+                .help("Sincronizar recetas")
             }
-            Button {
-                store.refreshRepositories()
-            } label: {
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 13))
-            }
-            .buttonStyle(GhostButtonStyle())
-            .help("Sincronizar repositorios")
-        }
-        .padding(.horizontal, 26)
-        .frame(height: 62)
-        .background(Hint.bgSoft)
-    }
-
-    private var title: String {
-        switch store.view {
-        case .discover: return "Explorar aplicaciones"
-        case .installed: return "Aplicaciones instaladas"
-        case .activity: return "Actividad"
-        case .connection: return "Ajustes y repositorios"
         }
     }
 
-    private var eyebrow: String {
-        switch store.view {
-        case .discover: return "CATÁLOGO"
-        case .installed: return "EN ESTE MAC"
-        case .activity: return "PROGRESO"
-        case .connection: return "AJUSTES"
-        }
-    }
 }
 
 // MARK: - Discover
 
 struct DiscoverView: View {
     @EnvironmentObject private var store: Store
-    @State private var hovered: String?
-
-    private let columns = [GridItem(.adaptive(minimum: 305, maximum: 420), spacing: 14, alignment: .top)]
+    private let columns = [GridItem(.adaptive(minimum: 290, maximum: 420), spacing: 12, alignment: .top)]
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 18) {
                 hero
                 toolbar
                 if store.visibleRecipes.isEmpty {
                     EmptyState(
                         title: store.recipes.isEmpty ? "El tap está vacío." : "Ninguna receta coincide.",
                         message: store.recipes.isEmpty
-                            ? "Publica una receta desde el hub web y aparecerá aquí en la siguiente sincronización."
+                            ? "Publica una receta desde la web pública y aparecerá aquí al sincronizar el catálogo."
                             : "Prueba con otro término o cambia el filtro.",
                         actionTitle: store.recipes.isEmpty ? "Ir a conexión" : nil,
                         action: store.recipes.isEmpty ? { store.view = .connection } : nil
@@ -264,163 +144,82 @@ struct DiscoverView: View {
                 } else {
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
                         ForEach(store.visibleRecipes) { recipe in
-                            RecipeCard(recipe: recipe, hovered: hovered == recipe.id)
-                                .onHover { inside in
-                                    hovered = inside ? recipe.id : (hovered == recipe.id ? nil : hovered)
-                                }
+                            RecipeCard(recipe: recipe)
                         }
                     }
                 }
             }
-            .padding(26)
+            .padding(24)
         }
     }
 
     private var hero: some View {
-        HStack(alignment: .top, spacing: 26) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("El software de tu Intel Mac, sin ceremonia.")
-                    .font(.system(size: 30, weight: .semibold))
-                    .foregroundStyle(Hint.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("Recetas bin para bajar el binario y git para compilar desde la fuente. El hub manda, tu Mac ejecuta y aquí ves cada kilobyte.")
-                    .font(.system(size: 13.5))
-                    .foregroundStyle(Hint.muted)
+        HStack(spacing: 18) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("El software de tu Intel Mac")
+                    .font(.largeTitle.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text("Descubre aplicaciones y herramientas, instálalas y sigue su progreso desde aquí.")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 560, alignment: .leading)
-                HStack(spacing: 26) {
-                    stat("\(store.recipes.count)", "recetas")
-                    stat("\(store.installed.count)", "instaladas")
-                    stat(store.daemonOnline ? "online" : "offline", "daemon", tint: store.daemonOnline ? Hint.lime : Hint.red)
+                HStack(spacing: 16) {
+                    Label("\(store.recipes.count) recetas", systemImage: "square.grid.2x2")
+                    Label("\(store.installed.count) instaladas", systemImage: "shippingbox")
+                    Label(store.daemonOnline ? "Conectado" : "Desconectado", systemImage: "circle.fill")
+                        .foregroundStyle(store.daemonOnline ? .primary : .secondary)
                 }
-                .padding(.top, 6)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .padding(.top, 4)
             }
             Spacer(minLength: 0)
-            TerminalCard()
-                .frame(width: 300)
-                .opacity(store.daemonOnline ? 1 : 0.5)
+            ConnectionSummaryCard(online: store.daemonOnline, version: store.status?.version)
+                .frame(width: 230)
         }
         .padding(22)
-        .background(
-            HStack(spacing: 0) {
-                RoundedRectangle(cornerRadius: 18)
-                    .fill(Hint.panel)
-                Spacer()
-            }
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18)
-                .strokeBorder(Hint.line, lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-    }
-
-    private func stat(_ value: String, _ label: String, tint: Color = Hint.cream) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value)
-                .font(.system(size: 19, weight: .regular, design: .monospaced))
-                .foregroundStyle(tint)
-            Text(label.uppercased())
-                .font(Hint.monoSmall)
-                .tracking(1.1)
-                .foregroundStyle(Hint.muted2)
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var toolbar: some View {
         HStack(spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Hint.muted2)
-                TextField("Buscar por nombre, tag o creador…", text: $store.search)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Hint.text)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 38)
-            .background(Hint.panel)
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(Hint.line, lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .frame(maxWidth: 420)
-
+            TextField("Buscar aplicaciones", text: $store.search)
+                .textFieldStyle(.roundedBorder)
+                .frame(maxWidth: 420)
             Spacer()
-
-            HStack(spacing: 3) {
+            Picker("Tipo", selection: $store.filter) {
                 ForEach(RecipeFilter.allCases) { filter in
-                    Button {
-                        store.filter = filter
-                    } label: {
-                        Text(filter.rawValue)
-                            .font(Hint.monoSmall)
-                            .tracking(0.5)
-                            .foregroundStyle(store.filter == filter ? Hint.bg : Hint.muted)
-                            .padding(.horizontal, 10)
-                            .frame(height: 27)
-                            .background(store.filter == filter ? Hint.lime : Color.clear)
-                            .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
+                    Text(filter.rawValue).tag(filter)
                 }
             }
-            .padding(3)
-            .background(Hint.panel)
-            .overlay(Capsule().strokeBorder(Hint.line, lineWidth: 1))
-            .clipShape(Capsule())
+            .pickerStyle(.segmented)
+            .frame(width: 280)
         }
     }
 }
 
-struct TerminalCard: View {
+struct ConnectionSummaryCard: View {
+    let online: Bool
+    let version: String?
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 5) {
-                Circle().fill(Color(hex: 0x6B4A42)).frame(width: 7, height: 7)
-                Circle().fill(Color(hex: 0x6C6240)).frame(width: 7, height: 7)
-                Circle().fill(Color(hex: 0x46583C)).frame(width: 7, height: 7)
-                Spacer()
-                Text("homeintosh — zsh")
-                    .font(Hint.monoSmall)
-                    .foregroundStyle(Hint.muted2)
-            }
-            .padding(10)
-            .background(Color.white.opacity(0.015))
-            .overlay(alignment: .bottom) { Rectangle().fill(Hint.line).frame(height: 1) }
-
-            VStack(alignment: .leading, spacing: 6) {
-                line("$ homeintosh install ripgrep", tint: Hint.lime, prefix: true)
-                line("→ resolviendo receta …", tint: Hint.muted2)
-                line("→ descargando rg-14.1.1.tar.gz", tint: Hint.muted2)
-                ProgressLine(value: 0.74)
-                    .padding(.vertical, 4)
-                line("✓ instalado en ~/.homeintosh/bin/rg", tint: Hint.lime)
-                line("$ ▍", tint: Hint.lime, prefix: true)
-            }
-            .padding(14)
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Este Mac", systemImage: "desktopcomputer")
+                .font(.headline)
+            LabeledContent("Plataforma", value: "Mac Intel")
+            LabeledContent("Daemon", value: online ? "Activo" : "Detenido")
+            if let version { LabeledContent("Versión", value: version) }
         }
-        .background(
-            LinearGradient(colors: [Color(hex: 0x0E120D), Color(hex: 0x0A0D09)], startPoint: .top, endPoint: .bottom)
-        )
-        .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(Hint.line, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 13))
-    }
-
-    private func line(_ text: String, tint: Color, prefix: Bool = false) -> some View {
-        Text(text)
-            .font(.system(size: 10.5, design: .monospaced))
-            .foregroundStyle(tint)
-            .lineLimit(1)
+        .padding(14)
+        .background(.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
 struct RecipeCard: View {
     @EnvironmentObject private var store: Store
     let recipe: Recipe
-    var hovered: Bool = false
 
     private var record: InstallRecord? { store.installedRecord(for: recipe.id) }
     private var job: Job? { store.activeJob(for: recipe.id) }
@@ -437,14 +236,9 @@ struct RecipeCard: View {
                             .foregroundStyle(Hint.text)
                             .lineLimit(1)
                         if record != nil {
-                            Text("INSTALADO")
-                                .font(.system(size: 8, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(Hint.lime)
-                                .padding(.horizontal, 4)
-                                .padding(.vertical, 1)
-                                .background(Hint.lime.opacity(0.08))
-                                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hint.lime.opacity(0.3)))
-                                .clipShape(RoundedRectangle(cornerRadius: 3))
+                            Label("Instalado", systemImage: "checkmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
                     }
                     Text(recipe.creator.isEmpty ? recipe.id : recipe.creator)
@@ -454,11 +248,11 @@ struct RecipeCard: View {
                 }
                 Spacer(minLength: 0)
                 Text("v\(recipe.version)")
-                    .font(Hint.monoSmall)
-                    .foregroundStyle(Hint.muted)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Hint.line))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 4)
+                    .background(Color(nsColor: .quaternaryLabelColor), in: Capsule())
             }
 
             Text(recipe.description.isEmpty ? "Sin descripción todavía." : recipe.description)
@@ -480,7 +274,7 @@ struct RecipeCard: View {
             }
             .frame(height: 17)
 
-            Rectangle().fill(Hint.line).frame(height: 1)
+            Divider()
 
             HStack(spacing: 5) {
                 ForEach(recipe.variants, id: \.self) { VariantChip(variant: $0) }
@@ -500,17 +294,9 @@ struct RecipeCard: View {
             }
         }
         .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(hovered ? Hint.panel2 : Hint.panel)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(hovered ? Hint.lime.opacity(0.32) : Hint.line, lineWidth: 1)
-        )
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture { store.selectedRecipe = recipe }
-        .animation(.easeOut(duration: 0.12), value: hovered)
     }
 
     @ViewBuilder
@@ -526,20 +312,20 @@ struct RecipeCard: View {
             HStack(spacing: 6) {
                 if recipe.version != record.version {
                     Button("Actualizar") { store.update(record) }
-                        .buttonStyle(PrimaryButtonStyle())
+                        .buttonStyle(.borderedProminent)
                 }
                 Button("Quitar") { store.uninstall(record) }
-                    .buttonStyle(GhostButtonStyle(danger: true))
+                    .buttonStyle(.bordered).tint(.red)
             }
         } else {
             HStack(spacing: 6) {
                 if recipe.bin != nil {
                     Button("Instalar") { store.install(recipe, variant: "bin") }
-                        .buttonStyle(PrimaryButtonStyle())
+                        .buttonStyle(.borderedProminent)
                 }
                 if recipe.git != nil {
                     Button(recipe.bin != nil ? "git" : "Compilar") { store.install(recipe, variant: "git") }
-                        .buttonStyle(GhostButtonStyle())
+                        .buttonStyle(.bordered)
                 }
             }
         }
@@ -558,7 +344,7 @@ struct InstalledView: View {
                     SectionTitle(
                         eyebrow: "cellar // \(store.status?.root ?? "~/.homeintosh")",
                         title: "\(store.installed.count) paquetes instalados",
-                        subtitle: "Los enlaces viven en \(store.status?.bin ?? "~/.homeintosh/bin"). Quita un paquete sin miedo: el hub conserva la receta."
+                        subtitle: "Los enlaces viven en \(store.status?.bin ?? "~/.homeintosh/bin"). Quita un paquete sin afectar al catálogo."
                     )
                     Spacer()
                     Button {
@@ -566,7 +352,7 @@ struct InstalledView: View {
                     } label: {
                         Label("Sincronizar repos", systemImage: "arrow.triangle.2.circlepath")
                     }
-                    .buttonStyle(GhostButtonStyle())
+                    .buttonStyle(.bordered)
                 }
 
                 if store.installed.isEmpty {
@@ -640,10 +426,10 @@ struct InstalledRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 4))
             if updateAvailable {
                 Button("Actualizar") { store.update(record) }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(.borderedProminent)
             }
             Button("Quitar") { store.uninstall(record) }
-                .buttonStyle(GhostButtonStyle(danger: true))
+                .buttonStyle(.bordered).tint(.red)
         }
         .padding(.horizontal, 15)
         .frame(height: 62)
@@ -661,9 +447,9 @@ struct ActivityView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 SectionTitle(
-                    eyebrow: "jobs // websocket + api local",
+                    eyebrow: "Actividad local",
                     title: "Progreso en vivo",
-                    subtitle: "Cada descarga, compilación y enlace se reporta aquí y también viaja al hub para que la web lo muestre al instante."
+                    subtitle: "El progreso se comparte con la página abierta en este Mac mediante el WebSocket local."
                 )
 
                 if store.jobs.isEmpty {
@@ -784,12 +570,12 @@ struct ConnectionView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 SectionTitle(
-                    eyebrow: "config // daemon + cloud",
-                    title: "Tu Mac y su hub",
-                    subtitle: "Homeintosh se conecta automáticamente al hub al abrirse. Funciona detrás de NAT y no requiere tokens ni cambios en el router."
+                    eyebrow: "Homeintosh",
+                    title: "Este Mac y el catálogo",
+                    subtitle: "La app administra este Mac. La página pública se conecta únicamente al daemon local por localhost; no comparte acceso con otros Macs."
                 )
                 daemonCard
-                hubCard
+                catalogCard
                 reposCard
             }
             .padding(26)
@@ -845,26 +631,17 @@ struct ConnectionView: View {
         }
     }
 
-    private var hubCard: some View {
+    private var catalogCard: some View {
         Panel {
             VStack(alignment: .leading, spacing: 13) {
                 HStack {
-                    Text("Hub en la nube")
+                    Text("Catálogo público")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Hint.text)
                     Spacer()
-                    if let cloud = store.status?.cloud, cloud.configured {
-                        HStack(spacing: 6) {
-                            StatusDot(online: cloud.connected)
-                            Text(cloud.connected ? "CONECTADO" : "RECONECTANDO")
-                                .font(Hint.monoSmall)
-                                .foregroundStyle(cloud.connected ? Hint.lime : Hint.amber)
-                        }
-                    } else {
-                        Text("SIN CONFIGURAR")
-                            .font(Hint.monoSmall)
-                            .foregroundStyle(Hint.muted2)
-                    }
+                    Label("Solo recetas", systemImage: "checkmark.circle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
 
                 HStack(spacing: 10) {
@@ -874,7 +651,7 @@ struct ConnectionView: View {
                         Text(store.status?.cloud.url ?? "https://homeintosh.thecastledev.es")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(Hint.text)
-                        Text("Identidad de esta Mac gestionada automáticamente")
+                        Text("La web no recibe una lista de Macs conectadas")
                             .font(.system(size: 11))
                             .foregroundStyle(Hint.muted)
                     }
@@ -919,7 +696,7 @@ struct ConnectionView: View {
                         } label: {
                             Image(systemName: "trash")
                         }
-                        .buttonStyle(GhostButtonStyle(danger: true))
+                        .buttonStyle(.bordered).tint(.red)
                     }
                     .padding(.vertical, 4)
                 }
@@ -931,7 +708,7 @@ struct ConnectionView: View {
                     } label: {
                         Label("Añadir", systemImage: "plus")
                     }
-                    .buttonStyle(GhostButtonStyle())
+                    .buttonStyle(.bordered)
                     .disabled(store.addingRepo)
                 }
             }
@@ -940,10 +717,9 @@ struct ConnectionView: View {
 
     private func field(_ label: String, text: Binding<String>, placeholder: String, secure: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(label.uppercased())
-                .font(Hint.monoSmall)
-                .tracking(0.8)
-                .foregroundStyle(Hint.muted2)
+            Text(label)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
             Group {
                 if secure {
                     SecureField(placeholder, text: text)
@@ -951,14 +727,7 @@ struct ConnectionView: View {
                     TextField(placeholder, text: text)
                 }
             }
-            .textFieldStyle(.plain)
-            .font(.system(size: 12.5))
-            .foregroundStyle(Hint.text)
-            .padding(.horizontal, 10)
-            .frame(height: 32)
-            .background(Color.black.opacity(0.3))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Hint.line))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .textFieldStyle(.roundedBorder)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -994,7 +763,7 @@ struct RecipeDetailView: View {
                     .opacity(0)
                 Spacer()
                 Button("Cerrar") { dismiss() }
-                    .buttonStyle(GhostButtonStyle())
+                    .buttonStyle(.bordered)
             }
             .padding(.horizontal, 22)
             .frame(height: 54)
@@ -1055,14 +824,14 @@ struct RecipeDetailView: View {
                     } label: {
                         Label("Actualizar a v\(recipe.version)", systemImage: "arrow.down.circle")
                     }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(.borderedProminent)
                 }
                 Button {
                     store.uninstall(record)
                 } label: {
                     Label("Quitar", systemImage: "trash")
                 }
-                .buttonStyle(GhostButtonStyle(danger: true))
+                .buttonStyle(.bordered).tint(.red)
             } else {
                 if recipe.bin != nil {
                     Button {
@@ -1070,7 +839,7 @@ struct RecipeDetailView: View {
                     } label: {
                         Label("Instalar bin", systemImage: "arrow.down.circle")
                     }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(.borderedProminent)
                 }
                 if recipe.git != nil {
                     Button {
@@ -1078,7 +847,7 @@ struct RecipeDetailView: View {
                     } label: {
                         Label("Compilar git", systemImage: "hammer")
                     }
-                    .buttonStyle(GhostButtonStyle())
+                    .buttonStyle(.bordered)
                 }
             }
             Spacer()

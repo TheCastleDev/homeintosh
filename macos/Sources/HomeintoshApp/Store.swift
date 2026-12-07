@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-enum SidebarItem: String, CaseIterable, Identifiable {
+enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
     case discover
     case installed
     case activity
@@ -28,7 +28,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     }
 }
 
-enum RecipeFilter: String, CaseIterable, Identifiable {
+enum RecipeFilter: String, CaseIterable, Identifiable, Hashable {
     case all = "Todo"
     case bin = "Bin"
     case git = "Git"

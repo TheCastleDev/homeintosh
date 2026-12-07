@@ -17,9 +17,9 @@ enum Hint {
     static let amber = Color(nsColor: .systemOrange)
     static let red = Color(nsColor: .systemRed)
 
-    static let mono = Font.system(size: 11, weight: .medium, design: .monospaced)
-    static let monoSmall = Font.system(size: 9.5, weight: .medium, design: .monospaced)
-    static let monoLarge = Font.system(size: 20, weight: .regular, design: .monospaced)
+    static let mono = Font.system(size: 12)
+    static let monoSmall = Font.system(size: 11)
+    static let monoLarge = Font.system(size: 20, weight: .regular)
 }
 
 extension Color {
@@ -63,22 +63,11 @@ struct HintIcon: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color(hue: recipe.hue / 360, saturation: 0.5, brightness: 0.32),
-                            Hint.panel2,
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-            RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
-                .strokeBorder(Hint.line, lineWidth: 1)
-            Text(recipe.initials)
-                .font(.system(size: size * 0.3, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Hint.cream)
+            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+                .fill(Color(nsColor: .quaternaryLabelColor))
+            Image(systemName: "shippingbox")
+                .font(.system(size: size * 0.38, weight: .regular))
+                .foregroundStyle(.secondary)
             if let icon = recipe.icon, let url = URL(string: icon) {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
@@ -108,36 +97,24 @@ struct StatusDot: View {
 
 struct TagChip: View {
     let text: String
-    var tint: Color = Hint.muted2
     var body: some View {
-        Text(text.uppercased())
-            .font(Hint.monoSmall)
-            .tracking(0.6)
-            .foregroundStyle(tint)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .overlay(
-                RoundedRectangle(cornerRadius: 4)
-                    .strokeBorder(tint.opacity(0.35), lineWidth: 1)
-            )
+        Text(text)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Color(nsColor: .quaternaryLabelColor), in: Capsule())
     }
 }
 
 struct VariantChip: View {
     let variant: String
     var body: some View {
-        Text(variant.uppercased())
-            .font(Hint.monoSmall)
-            .tracking(0.7)
-            .foregroundStyle(variant == "git" ? Hint.amber : Hint.lime)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background((variant == "git" ? Hint.amber : Hint.lime).opacity(0.07))
-            .overlay(
-                RoundedRectangle(cornerRadius: 4)
-                    .strokeBorder((variant == "git" ? Hint.amber : Hint.lime).opacity(0.25), lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 4))
+        Text(variant == "git" ? "Fuente" : "Binario")
+            .font(.caption)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Color(nsColor: .quaternaryLabelColor), in: Capsule())
     }
 }
 
@@ -146,45 +123,9 @@ struct Panel<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        content
-            .padding(padding)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Hint.panel)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Hint.line, lineWidth: 1)
-            )
-    }
-}
-
-struct PrimaryButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, 13)
-            .frame(height: 30)
-            .background(Hint.lime.opacity(configuration.isPressed ? 0.8 : 1))
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-    }
-}
-
-struct GhostButtonStyle: ButtonStyle {
-    var danger = false
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(danger ? Hint.red : Hint.text)
-            .padding(.horizontal, 13)
-            .frame(height: 30)
-            .background(configuration.isPressed ? Hint.panel2 : Color.clear)
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(danger ? Hint.red.opacity(0.35) : Hint.line, lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        GroupBox {
+            content.padding(.vertical, padding * 0.15)
+        }
     }
 }
 
@@ -195,12 +136,11 @@ struct SectionTitle: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(eyebrow.uppercased())
-                .font(Hint.monoSmall)
-                .tracking(1.8)
-                .foregroundStyle(Hint.limeDim)
+            Text(eyebrow)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
             Text(title)
-                .font(.system(size: 26, weight: .semibold))
+                .font(.title2.weight(.semibold))
                 .foregroundStyle(Hint.text)
             if let subtitle {
                 Text(subtitle)
@@ -218,14 +158,9 @@ struct ProgressLine: View {
     var height: CGFloat = 4
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.06))
-                Capsule()
-                    .fill(failed ? Hint.red : Hint.lime)
-                    .frame(width: max(2, geometry.size.width * min(max(value, 0), 1)))
-            }
-        }
+        ProgressView(value: value)
+            .tint(failed ? .red : .accentColor)
+            .progressViewStyle(.linear)
         .frame(height: height)
     }
 }
@@ -238,25 +173,24 @@ struct EmptyState: View {
 
     var body: some View {
         VStack(spacing: 10) {
+            Image(systemName: "shippingbox")
+                .font(.system(size: 28, weight: .regular))
+                .foregroundStyle(.secondary)
             Text(title)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Hint.text)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.primary)
             Text(message)
-                .font(.system(size: 13))
-                .foregroundStyle(Hint.muted)
+                .font(.body)
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 420)
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(.borderedProminent)
                     .padding(.top, 6)
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 54)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(Hint.lineStrong, style: StrokeStyle(lineWidth: 1, dash: [6, 5]))
-        )
     }
 }
