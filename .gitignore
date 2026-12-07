@@ -1,0 +1,22 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# macOS / Xcode
+.DS_Store
+macos/.build/
+macos/build/
+macos/Homeintosh.app/
+
+# Web
+web/node_modules/
+web/dist/
+web/.astro/
+web/.wrangler/
+web/.dev.vars
+web/.prod.vars
+web/.env
+
+# Local data and logs
+*.log
+/tmp/

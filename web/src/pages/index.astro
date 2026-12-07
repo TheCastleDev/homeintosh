@@ -1,0 +1,377 @@
+---
+import "../styles/global.css";
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f7f8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111315" media="(prefers-color-scheme: dark)" />
+    <title>Homeintosh · Paquetes para Intel Mac</title>
+    <meta
+      name="description"
+      content="Homeintosh es un gestor de paquetes para Mac Intel. Explora recetas, instálalas en tu Mac y sigue la descarga en vivo."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="/" aria-label="Homeintosh">
+          <span class="brand-mark">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path
+                d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1v-9.5Z"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </span>
+          <span class="brand-text">Homeintosh</span>
+        </a>
+
+        <nav class="tabs" aria-label="Secciones">
+          <button class="tab is-active" data-view="discover">Explorar</button>
+          <button class="tab" data-view="favorites">Favoritos</button>
+          <button class="tab" data-view="activity">
+            Actividad
+            <span class="tab-count" id="queue-count" hidden>0</span>
+          </button>
+          <button class="tab" data-view="publish">Publicar</button>
+        </nav>
+
+        <div class="header-right">
+          <div class="agent-picker" id="agent-picker" hidden>
+            <span class="agent-dot" id="agent-dot"></span>
+            <select id="agent-select" aria-label="Mac de destino"></select>
+          </div>
+          <button class="agent-empty" id="agent-empty" type="button">
+            <span class="agent-dot offline"></span>
+            Sin Mac conectada
+          </button>
+          <div class="account" id="account"></div>
+        </div>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <!-- Explorar -->
+      <section class="view" id="view-discover">
+        <div class="intro">
+          <div class="intro-copy">
+            <p class="eyebrow">Gestor de paquetes para Intel Mac</p>
+            <h1>El software que quieres,<br />instalado en tu Mac.</h1>
+            <p class="lede">
+              Explora recetas, pulsa instalar y mira cómo avanza la descarga en tu equipo.
+              Todo lo que pasa en tu Mac aparece aquí, en directo.
+            </p>
+            <div class="intro-stats" id="intro-stats">
+              <div><strong id="stat-recipes">—</strong><span>recetas</span></div>
+              <div><strong id="stat-installs">—</strong><span>instalaciones</span></div>
+              <div><strong id="stat-agents">—</strong><span>Macs conectadas</span></div>
+            </div>
+          </div>
+          <aside class="intro-aside">
+            <div class="steps">
+              <div class="step">
+                <span class="step-num">1</span>
+                <div>
+                  <h3>Conecta tu Mac</h3>
+                  <p>El daemon se enlaza por WebSocket. Sin abrir puertos ni tocar el router.</p>
+                </div>
+              </div>
+              <div class="step">
+                <span class="step-num">2</span>
+                <div>
+                  <h3>Elige una receta</h3>
+                  <p>Instala el binario ya compilado o compila desde la fuente con git.</p>
+                </div>
+              </div>
+              <div class="step">
+                <span class="step-num">3</span>
+                <div>
+                  <h3>Sigue la cola</h3>
+                  <p>Porcentaje, fase y registro de cada trabajo, en tiempo real.</p>
+                </div>
+              </div>
+            </div>
+            <details class="connect-help">
+              <summary>Conectar una Mac</summary>
+              <p>En la terminal de tu Mac:</p>
+              <code>homeintosh connect https://homeintosh.thecastledev.es &lt;token&gt;</code>
+              <p class="muted">Después arranca el daemon con <code>homeintosh serve</code>.</p>
+            </details>
+          </aside>
+        </div>
+
+        <div class="toolbar">
+          <div class="search">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+              <path d="m16 16 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+            <input id="search-input" type="search" placeholder="Buscar por nombre, etiqueta o creador" autocomplete="off" />
+          </div>
+          <div class="filters" id="filters">
+            <button class="filter is-active" data-filter="all">Todo</button>
+            <button class="filter" data-filter="app">Apps</button>
+            <button class="filter" data-filter="bin">Binario</button>
+            <button class="filter" data-filter="git">Desde fuente</button>
+            <button class="filter" data-filter="installed">Instaladas</button>
+          </div>
+        </div>
+
+        <div class="grid" id="recipe-grid"></div>
+        <div class="empty" id="discover-empty" hidden></div>
+      </section>
+
+      <!-- Favoritos -->
+      <section class="view" id="view-favorites" hidden>
+        <div class="page-head">
+          <div>
+            <p class="eyebrow">Tu selección</p>
+            <h1>Favoritos</h1>
+            <p class="lede">Las recetas que guardaste para tenerlas a mano.</p>
+          </div>
+        </div>
+        <div class="grid" id="favorites-grid"></div>
+        <div class="empty" id="favorites-empty" hidden>
+          <h3>Aún no tienes favoritos</h3>
+          <p>Toca el corazón de una receta para guardarla aquí.</p>
+        </div>
+      </section>
+
+      <!-- Actividad -->
+      <section class="view" id="view-activity" hidden>
+        <div class="page-head">
+          <div>
+            <p class="eyebrow">En vivo</p>
+            <h1>Actividad</h1>
+            <p class="lede">Descargas, compilaciones y desinstalaciones que están ocurriendo ahora mismo.</p>
+          </div>
+          <button class="btn btn-secondary" id="refresh-agents" type="button">Actualizar</button>
+        </div>
+
+        <div class="activity-layout">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Cola de trabajos</h2>
+              <span class="muted" id="jobs-summary">Sin actividad</span>
+            </div>
+            <div id="jobs-list" class="jobs"></div>
+            <div class="empty compact" id="jobs-empty">
+              <h3>No hay trabajos en curso</h3>
+              <p>Cuando instales o actualices algo, verás el progreso aquí.</p>
+            </div>
+          </div>
+
+          <aside class="panel side">
+            <div class="panel-head"><h2>Tus Macs</h2></div>
+            <div id="agents-list" class="agents"></div>
+            <div class="empty compact" id="agents-empty">
+              <h3>Ninguna Mac conectada</h3>
+              <p>Conecta el daemon para poder instalar desde la web.</p>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Publicar -->
+      <section class="view" id="view-publish" hidden>
+        <div class="page-head">
+          <div>
+            <p class="eyebrow">Para la comunidad</p>
+            <h1 id="publish-title">Publicar una receta</h1>
+            <p class="lede">
+              Importa un repositorio de GitHub o rellena los datos a mano. Necesitas una cuenta.
+            </p>
+          </div>
+          <button class="btn btn-secondary" id="publish-reset" type="button">Empezar de cero</button>
+        </div>
+
+        <div class="publish-layout">
+          <form class="panel form" id="publish-form" autocomplete="off">
+            <div class="form-row import-row">
+              <label class="field grow">
+                <span>Importar desde GitHub</span>
+                <input id="import-url" type="url" placeholder="https://github.com/usuario/repositorio" />
+              </label>
+              <button class="btn btn-secondary" id="import-btn" type="button">Importar</button>
+            </div>
+            <p class="hint" id="import-hint" hidden></p>
+
+            <div class="form-grid">
+              <label class="field">
+                <span>Identificador</span>
+                <input id="f-id" name="id" placeholder="ripgrep" />
+              </label>
+              <label class="field">
+                <span>Nombre</span>
+                <input id="f-name" name="name" placeholder="ripgrep" />
+              </label>
+              <label class="field">
+                <span>Versión</span>
+                <input id="f-version" name="version" placeholder="14.1.1" />
+              </label>
+              <label class="field">
+                <span>Creador</span>
+                <input id="f-creator" name="creator" placeholder="tu usuario" />
+              </label>
+              <label class="field span-2">
+                <span>Descripción corta</span>
+                <input id="f-description" name="description" placeholder="Qué hace y por qué es útil" />
+              </label>
+              <label class="field">
+                <span>Web</span>
+                <input id="f-homepage" name="homepage" type="url" placeholder="https://..." />
+              </label>
+              <label class="field">
+                <span>Licencia</span>
+                <input id="f-license" name="license" placeholder="MIT" />
+              </label>
+              <label class="field span-2">
+                <span>Etiquetas</span>
+                <input id="f-tags" name="tags" placeholder="cli, búsqueda, rust" />
+              </label>
+            </div>
+
+            <fieldset class="fieldset">
+              <legend>Binario de línea de comandos</legend>
+              <div class="form-grid">
+                <label class="field span-2">
+                  <span>Enlace de descarga</span>
+                  <input id="f-bin-url" type="url" placeholder="https://.../paquete.tar.gz" />
+                </label>
+                <p class="hint span-2">
+                  Un solo enlace. El ejecutable se detecta automáticamente dentro del archivo.
+                </p>
+              </div>
+            </fieldset>
+
+            <fieldset class="fieldset">
+              <legend>Aplicación de macOS</legend>
+              <div class="form-grid">
+                <label class="field span-2">
+                  <span>Enlace de descarga (.dmg, .zip o .tar.gz)</span>
+                  <input id="f-app-url" type="url" placeholder="https://.../MiApp.dmg" />
+                </label>
+                <p class="hint span-2">
+                  El <code>.app</code> que contenga el archivo se moverá a <code>/Applications</code>.
+                </p>
+              </div>
+            </fieldset>
+
+            <fieldset class="fieldset">
+              <legend>Compilar desde el código fuente</legend>
+              <div class="form-grid">
+                <label class="field span-2">
+                  <span>URL del repositorio</span>
+                  <input id="f-git-url" type="url" placeholder="https://github.com/..." />
+                </label>
+                <label class="field">
+                  <span>Revisión</span>
+                  <input id="f-git-rev" placeholder="v1.0.0 o HEAD" />
+                </label>
+                <label class="field span-2">
+                  <span>Comandos (uno por línea)</span>
+                  <textarea id="f-git-commands" rows="3" placeholder="cargo build --release"></textarea>
+                </label>
+                <p class="hint span-2">
+                  Se ejecutan en orden dentro del repositorio. El binario se detecta solo.
+                </p>
+              </div>
+            </fieldset>
+
+            <label class="field">
+              <span>README</span>
+              <textarea id="f-readme" rows="7" placeholder="Descripción larga, uso, notas…"></textarea>
+            </label>
+
+            <div class="icon-row">
+              <label class="field grow">
+                <span>Icono (PNG)</span>
+                <input id="f-icon" type="file" accept="image/png" />
+              </label>
+              <div class="icon-preview" id="icon-preview">PNG</div>
+            </div>
+
+            <div class="form-actions">
+              <button class="btn btn-primary" id="publish-submit" type="submit">Publicar receta</button>
+              <button class="btn btn-ghost" id="publish-cancel-edit" type="button" hidden>Cancelar edición</button>
+              <span class="muted" id="publish-status"></span>
+            </div>
+          </form>
+
+          <aside class="panel side">
+            <div class="panel-head"><h2>Tus recetas</h2></div>
+            <div id="my-recipes" class="my-recipes"></div>
+            <div class="empty compact" id="my-recipes-empty">
+              <h3>Nada publicado todavía</h3>
+              <p>Cuando publiques una receta aparecerá aquí para editarla o retirarla.</p>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <span>Homeintosh · hecho para Mac Intel</span>
+        <span class="footer-links">
+          <a href="/api/repo.json">repo.json</a>
+          <a href="/api/recipes">API</a>
+          <span id="footer-version">v0.2</span>
+        </span>
+      </div>
+    </footer>
+
+    <!-- Receta -->
+    <dialog class="dialog recipe-dialog" id="recipe-dialog">
+      <div id="recipe-body"></div>
+    </dialog>
+
+    <!-- Cuenta -->
+    <dialog class="dialog auth-dialog" id="auth-dialog">
+      <div class="dialog-head">
+        <div>
+          <h2 id="auth-title">Entrar</h2>
+          <p class="muted" id="auth-subtitle">Guarda favoritos, comenta y publica tus recetas.</p>
+        </div>
+        <button class="icon-btn" type="button" data-close="auth-dialog" aria-label="Cerrar">×</button>
+      </div>
+      <div class="segmented auth-tabs">
+        <button class="is-active" data-auth-mode="login" type="button">Entrar</button>
+        <button data-auth-mode="signup" type="button">Crear cuenta</button>
+      </div>
+      <form id="auth-form" class="auth-form" autocomplete="on">
+        <label class="field" id="auth-handle-field" hidden>
+          <span>Usuario</span>
+          <input id="auth-handle" autocomplete="username" placeholder="tunombre" />
+        </label>
+        <label class="field">
+          <span>Email</span>
+          <input id="auth-email" type="email" autocomplete="email" placeholder="tu@email.com" required />
+        </label>
+        <label class="field">
+          <span>Contraseña</span>
+          <input id="auth-password" type="password" autocomplete="current-password" placeholder="Mínimo 8 caracteres" required />
+        </label>
+        <p class="form-error" id="auth-error" hidden></p>
+        <button class="btn btn-primary full" id="auth-submit" type="submit">Entrar</button>
+        <p class="auth-note" id="auth-note">
+          Las cuentas sirven para favoritos, comentarios y publicar recetas.
+        </p>
+      </form>
+    </dialog>
+
+    <div class="toasts" id="toasts"></div>
+
+    <script>
+      import "../scripts/app.ts";
+    </script>
+  </body>
+</html>

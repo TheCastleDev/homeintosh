@@ -1,0 +1,315 @@
+//! Local HTTP API used by the macOS app, the CLI and (through the bridge) the web.
+
+use crate::jobs;
+use crate::state::AppState;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use homeintosh_core::recipe::parse_recipe;
+use homeintosh_core::Recipe;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use tower_http::cors::CorsLayer;
+
+pub struct ApiError(pub anyhow::Error);
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": format!("{:#}", self.0) })),
+        )
+            .into_response()
+    }
+}
+
+impl From<anyhow::Error> for ApiError {
+    fn from(error: anyhow::Error) -> Self {
+        Self(error)
+    }
+}
+
+#[derive(Deserialize)]
+struct InstallRequest {
+    id: String,
+    #[serde(default)]
+    variant: Option<String>,
+    #[serde(default)]
+    recipe: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct UninstallRequest {
+    id: String,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RepoRequest {
+    #[serde(default)]
+    name: Option<String>,
+    url: String,
+}
+
+#[derive(Deserialize)]
+struct ConnectRequest {
+    url: String,
+    token: String,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+pub fn router(state: Arc<AppState>) -> Router {
+    Router::new()
+        .route("/api/health", get(health))
+        .route("/api/status", get(status))
+        .route("/api/recipes", get(recipes))
+        .route("/api/installed", get(installed))
+        .route("/api/jobs", get(list_jobs))
+        .route("/api/jobs/{id}", get(get_job))
+        .route("/api/refresh", post(refresh))
+        .route("/api/install", post(install))
+        .route("/api/uninstall", post(uninstall))
+        .route("/api/update", post(update))
+        .route("/api/repos", get(list_repos).post(add_repo))
+        .route("/api/repos/{name}", delete(remove_repo))
+        .route("/api/config", get(config))
+        .route("/api/connect", post(connect))
+        .layer(CorsLayer::permissive())
+        .with_state(state)
+}
+
+pub async fn serve(state: Arc<AppState>, port: u16) -> anyhow::Result<()> {
+    let app = router(state);
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+    tracing::info!("api listening on http://127.0.0.1:{port}");
+    axum::serve(listener, app).await?;
+    Ok(())
+}
+
+async fn health() -> Json<Value> {
+    Json(json!({ "ok": true, "service": "homeintosh", "version": homeintosh_core::VERSION }))
+}
+
+async fn status(State(state): State<Arc<AppState>>) -> Result<Json<Value>, ApiError> {
+    let recipes = state.recipes.read().await.len();
+    let installed = state.home.load_state().map(|s| s.installed.len()).unwrap_or(0);
+    let config = state.home.load_config().unwrap_or_default();
+    let cloud = match &config.cloud {
+        Some(cloud) => json!({
+            "configured": true,
+            "connected": state.cloud_connected.load(Ordering::Relaxed),
+            "url": cloud.url,
+            "name": cloud.agent_name,
+        }),
+        None => json!({ "configured": false, "connected": false }),
+    };
+    Ok(Json(json!({
+        "ok": true,
+        "version": homeintosh_core::VERSION,
+        "root": state.home.root.display().to_string(),
+        "started_at": state.started_at,
+        "recipes": recipes,
+        "installed": installed,
+        "cloud": cloud,
+        "bin": state.home.bin_dir(),
+    })))
+}
+
+async fn recipes(State(state): State<Arc<AppState>>) -> Json<Value> {
+    let recipes = state.recipes.read().await.clone();
+    Json(json!({ "recipes": recipes }))
+}
+
+async fn installed(State(state): State<Arc<AppState>>) -> Result<Json<Value>, ApiError> {
+    let installed = state.home.load_state()?.installed.into_values().collect::<Vec<_>>();
+    let jobs = state.job_snapshots().await;
+    let active: Vec<_> = jobs
+        .into_iter()
+        .filter(|job| job.status == "running" || job.status == "queued")
+        .collect();
+    Ok(Json(json!({
+        "installed": installed,
+        "active": active,
+        "bin": state.home.bin_dir(),
+    })))
+}
+
+async fn list_jobs(State(state): State<Arc<AppState>>) -> Json<Value> {
+    let jobs = state.job_snapshots().await;
+    Json(json!({ "jobs": jobs }))
+}
+
+async fn get_job(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    match state.find_job(&id).await {
+        Some(job) => Ok(Json(json!(job))),
+        None => Err(ApiError(anyhow::anyhow!("job `{id}` not found"))),
+    }
+}
+
+async fn refresh(State(state): State<Arc<AppState>>) -> Json<Value> {
+    let job = jobs::spawn_refresh(&state);
+    Json(json!(job))
+}
+
+async fn install(
+    State(state): State<Arc<AppState>>,
+    Json(request): Json<InstallRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let (recipe, variant) = resolve_recipe(&state, &request).await?;
+    let job = jobs::spawn_install(&state, recipe, variant, "install");
+    Ok(Json(json!(job)))
+}
+
+async fn update(
+    State(state): State<Arc<AppState>>,
+    Json(request): Json<InstallRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let (recipe, variant) = resolve_recipe(&state, &request).await?;
+    let job = jobs::spawn_install(&state, recipe, variant, "update");
+    Ok(Json(json!(job)))
+}
+
+async fn uninstall(
+    State(state): State<Arc<AppState>>,
+    Json(request): Json<UninstallRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let name = request
+        .name
+        .or_else(|| {
+            state
+                .home
+                .load_state()
+                .ok()
+                .and_then(|s| s.installed.get(&request.id).map(|r| r.id.clone()))
+        })
+        .unwrap_or_else(|| request.id.clone());
+    let job = jobs::spawn_uninstall(&state, &request.id, &name);
+    Ok(Json(json!(job)))
+}
+
+async fn resolve_recipe(
+    state: &Arc<AppState>,
+    request: &InstallRequest,
+) -> Result<(Recipe, Option<String>), ApiError> {
+    let recipe = if let Some(md) = request.recipe.as_deref().filter(|md| !md.trim().is_empty()) {
+        parse_recipe(md)?
+    } else {
+        let cached = state
+            .recipes
+            .read()
+            .await
+            .iter()
+            .find(|recipe| recipe.id == request.id)
+            .cloned();
+        match cached {
+            Some(recipe) => recipe,
+            None => {
+                let _ = state.home.sync_all().await;
+                state.reload_recipes().await;
+                state
+                    .recipes
+                    .read()
+                    .await
+                    .iter()
+                    .find(|recipe| recipe.id == request.id)
+                    .cloned()
+                    .ok_or_else(|| anyhow::anyhow!("recipe `{}` not found in any repository", request.id))?
+            }
+        }
+    };
+
+    let variant = request.variant.clone().or_else(|| {
+        if request.variant.is_none() {
+            recipe.default_variant().map(ToString::to_string)
+        } else {
+            None
+        }
+    });
+    if let Some(variant) = &variant {
+        if !recipe.has_variant(variant) {
+            return Err(ApiError(anyhow::anyhow!(
+                "recipe `{}` has no `{variant}` variant",
+                recipe.id
+            )));
+        }
+    }
+    Ok((recipe, variant))
+}
+
+async fn list_repos(State(state): State<Arc<AppState>>) -> Result<Json<Value>, ApiError> {
+    let config = state.home.load_config()?;
+    Ok(Json(json!({ "repos": config.repos })))
+}
+
+async fn add_repo(
+    State(state): State<Arc<AppState>>,
+    Json(request): Json<RepoRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let name = request
+        .name
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| {
+            request
+                .url
+                .trim_end_matches('/')
+                .rsplit('/')
+                .next()
+                .unwrap_or("repo")
+                .trim_end_matches(".git")
+                .to_string()
+        });
+    let repo = state.home.add_repo(&name, &request.url).await?;
+    state.reload_recipes().await;
+    Ok(Json(json!(repo)))
+}
+
+async fn remove_repo(
+    State(state): State<Arc<AppState>>,
+    Path(name): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let removed = state.home.remove_repo(&name)?;
+    state.reload_recipes().await;
+    Ok(Json(json!({ "removed": removed })))
+}
+
+async fn config(State(state): State<Arc<AppState>>) -> Result<Json<Value>, ApiError> {
+    let config = state.home.load_config()?;
+    Ok(Json(json!(config)))
+}
+
+async fn connect(
+    State(state): State<Arc<AppState>>,
+    Json(request): Json<ConnectRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let mut config = state.home.load_config()?;
+    let url = request.url.trim_end_matches('/').to_string();
+    config.cloud = Some(homeintosh_core::CloudConfig {
+        url: url.clone(),
+        token: request.token,
+        agent_name: request.name,
+    });
+    let repo_url = format!("{url}/api/repo.json");
+    if !config.repos.iter().any(|repo| repo.url == repo_url) {
+        config.repos.retain(|repo| repo.name != "homeintosh");
+        config.repos.push(homeintosh_core::Repo {
+            name: "homeintosh".into(),
+            url: repo_url,
+            kind: homeintosh_core::RepoKind::Http,
+            last_sync: None,
+            recipe_count: 0,
+        });
+    }
+    state.home.save_config(&config)?;
+    let _ = state.home.sync_all().await;
+    state.reload_recipes().await;
+    Ok(Json(json!({ "ok": true, "cloud": config.cloud })))
+}

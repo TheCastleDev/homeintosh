@@ -1,0 +1,202 @@
+# Homeintosh
+
+Gestor de paquetes para **Mac Intel** con una idea sencilla: las recetas viven en un
+repositorio, la instalación ocurre en tu Mac y puedes controlarlo todo desde una web o
+desde una app nativa.
+
+- **Daemon en Rust** (`homeintosh`) con API local y conexión saliente por WebSocket.
+- **Hub en Cloudflare Workers + Durable Objects**: cuentas, catálogo, comentarios,
+  favoritos, publicación de recetas y cola de trabajos en tiempo real.
+- **Panel web en Astro** con descarga, instalación, actualización y progreso en directo.
+- **App nativa en SwiftUI** que arranca el daemon y habla con la API local.
+
+Web: <https://homeintosh.thecastledev.es>
+
+Repositorio de recetas de la comunidad:
+<https://github.com/TheCastleDev/homeintosh-repo>
+
+## Cómo funciona
+
+```
+Navegador / App SwiftUI
+        │  HTTP + WebSocket
+        ▼
+Cloudflare Worker ── Durable Object Hub ──► WebSocket saliente
+        │                                        │
+        ▼                                        ▼
+Durable Object Registry                    homeintosh daemon
+(catálogo y cuentas)                       (tu Mac, 127.0.0.1:7788)
+                                                 │
+                                                 ▼
+                                          ~/.homeintosh
+```
+
+El daemon **nunca abre puertos hacia Internet**: se conecta él al hub. Eso lo hace
+seguro detrás de cualquier router o red corporativa.
+
+## Requisitos
+
+- macOS Intel (probado en macOS 26).
+- Rust estable.
+- Node.js 20+ y npm.
+- Xcode Command Line Tools para compilar la app SwiftUI.
+
+## Compilar y ejecutar
+
+```bash
+# Daemon + CLI
+cargo build --release
+
+# API local + puente al hub
+./target/release/homeintosh serve
+
+# La app nativa, que incluye el daemon en Resources
+./macos/build-app.sh
+open macos/Homeintosh.app
+```
+
+La API local escucha en `http://127.0.0.1:7788`.
+
+### Conectar una Mac al hub
+
+```bash
+./target/release/homeintosh connect https://homeintosh.thecastledev.es <AGENT_TOKEN>
+./target/release/homeintosh serve
+```
+
+El comando añade automáticamente el catálogo del hub como repositorio y sincroniza las
+recetas.
+
+## CLI
+
+```bash
+homeintosh list
+homeintosh search ripgrep
+homeintosh info ripgrep
+homeintosh install ripgrep             # app, bin o git según la receta
+homeintosh install ripgrep --app
+homeintosh install ripgrep --bin
+homeintosh install ripgrep --git
+homeintosh uninstall ripgrep
+homeintosh sync
+
+homeintosh repo add community https://github.com/TheCastleDev/homeintosh-repo
+homeintosh repo list
+homeintosh repo remove community
+
+homeintosh status
+```
+
+## Formato de receta
+
+Una receta es un Markdown con front matter `---`. Hay tres variantes y una receta puede
+declarar una o varias:
+
+### `bin`: un único enlace de descarga
+
+```yaml
+---
+id: ripgrep
+name: ripgrep
+version: 14.1.1
+creator: BurntSushi
+tags: [cli, búsqueda]
+bin: https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep-14.1.1-x86_64-apple-darwin.tar.gz
+---
+# ripgrep
+```
+
+No se admiten hashes ni rutas de binario. Homeintosh descomprime el archivo y detecta
+el ejecutable automáticamente.
+
+### `app`: una aplicación de macOS
+
+```yaml
+---
+id: rectangle
+name: Rectangle
+version: 2.0.5
+app: https://github.com/rxhanson/Rectangle/releases/download/v2.0.5/Rectangle2.0.5.zip
+---
+# Rectangle
+```
+
+El `.dmg`, `.zip` o `.tar.gz` debe contener un `.app`. Homeintosh lo copia a
+`/Applications`.
+
+### `git`: repositorio + lista de comandos
+
+```yaml
+---
+id: homeintosh
+name: Homeintosh
+version: 0.1.0
+git:
+  url: https://github.com/TheCastleDev/homeintosh
+  rev: main
+  commands:
+    - command -v cargo >/dev/null || brew install rust
+    - cargo build --release
+---
+# Homeintosh
+```
+
+Los comandos se ejecutan en orden dentro del repositorio. Reciben `PREFIX`,
+`HOMEINTOSH_PREFIX` y `HOMEINTOSH_ID`. El binario se detecta solo (por ejemplo
+`target/release/homeintosh`).
+
+## Repositorios de recetas
+
+Cualquier repo git con una carpeta `recipes/` es un tap válido:
+
+```bash
+homeintosh repo add comunitario https://github.com/TheCastleDev/homeintosh-repo
+```
+
+El repositorio base incluye validación automática y un workflow de GitHub Actions para
+compilar recetas `git` en runners macOS Intel.
+
+## Panel web
+
+```bash
+cd web
+npm install
+npm run dev        # desarrollo
+npm run build      # estático en dist/
+npx wrangler deploy
+```
+
+El Worker sirve el panel y la API (`/api/*`). Las recetas publicadas desde la web se
+guardan en Durable Objects y se sirven como `/api/repo.json`, que es el catálogo por
+defecto del daemon.
+
+### Variables y secretos
+
+En producción (`web/.prod.vars` o `wrangler secret`):
+
+| Nombre | Uso |
+| --- | --- |
+| `AGENT_TOKEN` | Autoriza a los daemons a conectarse al hub. |
+| `DASHBOARD_TOKEN` | Token de administrador para la API. |
+| `GITHUB_TOKEN` | Opcional, mejora el límite de la importación de GitHub. |
+| `PUBLIC_ORIGIN` | Origen público del panel. |
+
+`web/.prod.vars` y `web/.dev.vars` están ignorados por git. **No los subas.**
+
+## Estructura
+
+```
+crates/homeintosh-core/   Recetas, repositorios, estado e instalación
+crates/homeintoshd/       Daemon, API local, cola de trabajos y puente WebSocket
+web/                      Panel Astro + Worker con Durable Objects
+macos/                    App SwiftUI y script de empaquetado
+```
+
+## Estado
+
+El proyecto está en desarrollo activo. Las instalaciones `bin`, `git` y `app`, el hub en
+tiempo real y el catálogo web funcionan de extremo a extremo en macOS Intel.
+
+## Licencia
+
+MIT.

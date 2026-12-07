@@ -1,0 +1,36 @@
+{
+  "name": "homeintosh",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "account_id": "adb67b2383ca9d7b7b5e43882589eb98",
+  "workers_dev": true,
+  "vars": {
+    "PUBLIC_ORIGIN": "https://homeintosh.thecastledev.es"
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "REGISTRY", "class_name": "Registry" },
+      { "name": "HUB", "class_name": "Hub" }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["Registry", "Hub"]
+    }
+  ],
+  "observability": {
+    "enabled": true
+  },
+  "routes": [
+    {
+      "pattern": "homeintosh.thecastledev.es",
+      "custom_domain": true
+    }
+  ]
+}
