@@ -50,7 +50,15 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" Homeintosh-macos-intel.zip --generate-notes --title "Homeintosh ${GITHUB_REF_NAME}"
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            release_tag="$GITHUB_REF_NAME"
+            release_title="Homeintosh $GITHUB_REF_NAME"
+          else
+            release_tag="build-${GITHUB_SHA:0:7}"
+            release_title="Homeintosh build ${GITHUB_SHA:0:7}"
+          fi
+          gh release create "$release_tag" Homeintosh-macos-intel.zip --target "$GITHUB_SHA" --generate-notes --title "$release_title" --latest
