@@ -6,12 +6,12 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             SidebarView()
-                .navigationSplitViewColumnWidth(min: 210, ideal: 226, max: 250)
+                .navigationSplitViewColumnWidth(min: 220, ideal: 248, max: 285)
         } detail: {
             DetailView()
         }
         .navigationSplitViewStyle(.balanced)
-        .frame(minWidth: 1000, minHeight: 660)
+        .frame(minWidth: 1060, minHeight: 720)
         .background(Hint.bg)
         .overlay(alignment: .bottom) {
             if let toast = store.toast {
@@ -39,7 +39,7 @@ struct SidebarView: View {
             get: { store.view },
             set: { if let item = $0 { store.view = item } }
         )) {
-            Section("Homeintosh") {
+            Section {
                 ForEach(SidebarItem.allCases) { item in
                     Label {
                         HStack {
@@ -58,22 +58,50 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom) {
-            VStack(alignment: .leading, spacing: 6) {
-                Label(store.daemonOnline ? "Daemon activo" : "Daemon detenido", systemImage: store.daemonOnline ? "checkmark.circle.fill" : "pause.circle")
-                    .foregroundStyle(store.daemonOnline ? .primary : .secondary)
-                Label(catalogLabel, systemImage: "books.vertical")
-                    .foregroundStyle(.secondary)
-                if let status = store.status {
-                    Text("Versión \(status.version)")
+        .safeAreaInset(edge: .top, spacing: 0) {
+            HStack(spacing: 12) {
+                HomeintoshMark(size: 38)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Homeintosh")
+                        .font(.headline)
+                    Text("Software para tu Mac")
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
+                Spacer(minLength: 0)
             }
-            .font(.callout)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 16)
+            .background(.ultraThinMaterial)
+        }
+        .safeAreaInset(edge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Image(systemName: "desktopcomputer")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.tint)
+                        .frame(width: 34, height: 34)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Este Mac")
+                            .font(.subheadline.weight(.semibold))
+                        Text(store.daemonOnline ? "Daemon conectado" : "Daemon detenido")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Circle()
+                        .fill(store.daemonOnline ? Color.green : Color.secondary.opacity(0.45))
+                        .frame(width: 8, height: 8)
+                }
+                Label(catalogLabel, systemImage: "books.vertical")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(.bar)
+            .padding(16)
+            .background(.ultraThinMaterial)
         }
     }
 
@@ -102,6 +130,7 @@ struct DetailView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .navigationTitle(store.view.title)
+        .toolbarBackground(.ultraThinMaterial, for: .windowToolbar)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 if store.starting {
@@ -112,9 +141,15 @@ struct DetailView: View {
                 Button {
                     store.refreshRepositories()
                 } label: {
-                    Label("Sincronizar", systemImage: "arrow.clockwise")
+                    Label("Sincronizar", systemImage: "arrow.triangle.2.circlepath")
                 }
                 .help("Sincronizar recetas")
+            }
+            ToolbarItem(placement: .automatic) {
+                Label("Mac Intel", systemImage: "desktopcomputer")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .help("La app solo administra este Mac")
             }
         }
     }
@@ -129,7 +164,7 @@ struct DiscoverView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 24) {
                 hero
                 toolbar
                 if store.visibleRecipes.isEmpty {
@@ -149,38 +184,57 @@ struct DiscoverView: View {
                     }
                 }
             }
-            .padding(24)
+            .padding(28)
         }
     }
 
     private var hero: some View {
-        HStack(spacing: 18) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("El software de tu Intel Mac")
-                    .font(.largeTitle.weight(.semibold))
-                    .foregroundStyle(.primary)
-                Text("Descubre aplicaciones y herramientas, instálalas y sigue su progreso desde aquí.")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 560, alignment: .leading)
-                HStack(spacing: 16) {
-                    Label("\(store.recipes.count) recetas", systemImage: "square.grid.2x2")
-                    Label("\(store.installed.count) instaladas", systemImage: "shippingbox")
-                    Label(store.daemonOnline ? "Conectado" : "Desconectado", systemImage: "circle.fill")
-                        .foregroundStyle(store.daemonOnline ? .primary : .secondary)
+        ZStack(alignment: .topTrailing) {
+            Circle()
+                .fill(Color.accentColor.opacity(0.12))
+                .frame(width: 230, height: 230)
+                .blur(radius: 28)
+                .offset(x: 66, y: -106)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(alignment: .top, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("HOMEINTOSH  ·  PARA MAC INTEL", systemImage: "sparkles")
+                            .font(.caption.weight(.semibold))
+                            .tracking(1.0)
+                            .foregroundStyle(.tint)
+                        Text("Tu próximo\nsoftware favorito.")
+                            .font(.system(size: 34, weight: .bold, design: .rounded))
+                            .tracking(-0.7)
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Descubre, instala y mantén tus herramientas en un solo lugar.")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: 500, alignment: .leading)
+                    }
+                    Spacer(minLength: 0)
+                    HomeintoshMark(size: 92)
+                        .padding(.top, 16)
                 }
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .padding(.top, 4)
+
+                HStack(spacing: 10) {
+                    HeroMetric(value: "\(store.recipes.count)", title: "Recetas", symbol: "square.grid.2x2")
+                    HeroMetric(value: "\(store.installed.count)", title: "Instaladas", symbol: "checkmark.app")
+                    HeroMetric(value: store.daemonOnline ? "Activo" : "Inactivo", title: "Este Mac", symbol: "desktopcomputer")
+                }
             }
-            Spacer(minLength: 0)
-            ConnectionSummaryCard(online: store.daemonOnline, version: store.status?.version)
-                .frame(width: 230)
+            .padding(26)
         }
-        .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .strokeBorder(.white.opacity(0.42), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.08), radius: 24, y: 10)
     }
 
     private var toolbar: some View {
@@ -195,7 +249,40 @@ struct DiscoverView: View {
                 }
             }
             .pickerStyle(.segmented)
-            .frame(width: 280)
+            .frame(width: 300)
+        }
+    }
+}
+
+struct HeroMetric: View {
+    let value: String
+    let title: String
+    let symbol: String
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.tint)
+                .frame(width: 32, height: 32)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(value)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text(title)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .frame(maxWidth: 170, alignment: .leading)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(.white.opacity(0.36), lineWidth: 1)
         }
     }
 }
@@ -219,6 +306,7 @@ struct ConnectionSummaryCard: View {
 
 struct RecipeCard: View {
     @EnvironmentObject private var store: Store
+    @State private var hovering = false
     let recipe: Recipe
 
     private var record: InstallRecord? { store.installedRecord(for: recipe.id) }
@@ -228,12 +316,12 @@ struct RecipeCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 11) {
-                HintIcon(recipe: recipe)
+                HintIcon(recipe: recipe, size: 54)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(recipe.name)
-                            .font(.system(size: 14.5, weight: .semibold))
-                            .foregroundStyle(Hint.text)
+                            .font(.headline)
+                            .foregroundStyle(.primary)
                             .lineLimit(1)
                         if record != nil {
                             Label("Instalado", systemImage: "checkmark.circle.fill")
@@ -242,8 +330,8 @@ struct RecipeCard: View {
                         }
                     }
                     Text(recipe.creator.isEmpty ? recipe.id : recipe.creator)
-                        .font(Hint.monoSmall)
-                        .foregroundStyle(Hint.muted2)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -256,8 +344,8 @@ struct RecipeCard: View {
             }
 
             Text(recipe.description.isEmpty ? "Sin descripción todavía." : recipe.description)
-                .font(.system(size: 12.5))
-                .foregroundStyle(Hint.muted)
+                .font(.callout)
+                .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, minHeight: 36, alignment: .topLeading)
 
@@ -293,10 +381,18 @@ struct RecipeCard: View {
                 .padding(.top, 2)
             }
         }
-        .padding(16)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(18)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(hovering ? Color.accentColor.opacity(0.38) : .white.opacity(0.42), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(hovering ? 0.11 : 0.045), radius: hovering ? 18 : 10, y: hovering ? 8 : 4)
+        .scaleEffect(hovering ? 1.012 : 1)
+        .animation(.easeOut(duration: 0.16), value: hovering)
         .contentShape(Rectangle())
         .onTapGesture { store.selectedRecipe = recipe }
+        .onHover { hovering = $0 }
     }
 
     @ViewBuilder
@@ -342,9 +438,9 @@ struct InstalledView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .bottom) {
                     SectionTitle(
-                        eyebrow: "cellar // \(store.status?.root ?? "~/.homeintosh")",
-                        title: "\(store.installed.count) paquetes instalados",
-                        subtitle: "Los enlaces viven en \(store.status?.bin ?? "~/.homeintosh/bin"). Quita un paquete sin afectar al catálogo."
+                        eyebrow: "TU COLECCIÓN",
+                        title: "Aplicaciones instaladas",
+                        subtitle: "Gestiona las versiones y los paquetes disponibles en este Mac."
                     )
                     Spacer()
                     Button {
@@ -403,9 +499,9 @@ struct InstalledRow: View {
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(Hint.text)
                     if updateAvailable {
-                        Text("UPDATE")
-                            .font(.system(size: 8, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(Hint.amber)
+                        Label("Actualización", systemImage: "arrow.down.circle.fill")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.orange)
                     }
                 }
                 Text(record.path)
@@ -431,10 +527,14 @@ struct InstalledRow: View {
             Button("Quitar") { store.uninstall(record) }
                 .buttonStyle(.bordered).tint(.red)
         }
-        .padding(.horizontal, 15)
-        .frame(height: 62)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Hint.panel))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Hint.line, lineWidth: 1))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(.white.opacity(0.38), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.045), radius: 10, y: 4)
     }
 }
 
@@ -550,14 +650,14 @@ struct JobRow: View {
                     .padding(10)
                 }
                 .frame(maxHeight: 160)
-                .background(Color.black.opacity(0.35))
-                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Hint.line))
-                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.32)))
             }
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Hint.panel))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Hint.line, lineWidth: 1))
+        .padding(18)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.38), lineWidth: 1))
+        .shadow(color: .black.opacity(0.04), radius: 10, y: 4)
     }
 }
 
@@ -768,8 +868,8 @@ struct RecipeDetailView: View {
             .padding(.horizontal, 22)
             .frame(height: 54)
         }
-        .frame(width: 760, height: 660)
-        .background(Hint.bg)
+        .frame(width: 780, height: 680)
+        .background(.regularMaterial)
     }
 
     private var header: some View {
@@ -867,9 +967,9 @@ struct RecipeDetailView: View {
                 meta("git rev", git.rev ?? "HEAD")
             }
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 11).fill(Hint.panel))
-        .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(Hint.line))
+        .padding(16)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.38), lineWidth: 1))
     }
 
     private func meta(_ key: String, _ value: String) -> some View {

@@ -61,27 +61,41 @@ struct HintIcon: View {
     let recipe: Recipe
     var size: CGFloat = 44
 
+    private var tint: Color {
+        Color(hue: recipe.hue / 360, saturation: 0.62, brightness: 0.84)
+    }
+
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
-                .fill(Color(nsColor: .quaternaryLabelColor))
-            Image(systemName: "shippingbox")
-                .font(.system(size: size * 0.38, weight: .regular))
-                .foregroundStyle(.secondary)
+            RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+                .fill(LinearGradient(
+                    colors: [tint.opacity(0.96), tint.opacity(0.66)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ))
+            Text(recipe.initials)
+                .font(.system(size: size * 0.34, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.96))
+                .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
             if let icon = recipe.icon, let url = URL(string: icon) {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
                         image
                             .resizable()
                             .scaledToFit()
-                            .padding(size * 0.12)
-                            .background(Hint.panel2)
+                            .padding(size * 0.10)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: size * 0.25, style: .continuous))
                             .clipShape(RoundedRectangle(cornerRadius: size * 0.25, style: .continuous))
                     }
                 }
             }
         }
         .frame(width: size, height: size)
+        .overlay {
+            RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+                .strokeBorder(.white.opacity(0.35), lineWidth: 1)
+        }
+        .shadow(color: tint.opacity(0.20), radius: 8, y: 4)
     }
 }
 
@@ -99,11 +113,11 @@ struct TagChip: View {
     let text: String
     var body: some View {
         Text(text)
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(Color(nsColor: .quaternaryLabelColor), in: Capsule())
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(.thinMaterial, in: Capsule())
     }
 }
 
@@ -111,10 +125,11 @@ struct VariantChip: View {
     let variant: String
     var body: some View {
         Text(variant == "git" ? "Fuente" : "Binario")
-            .font(.caption)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(Color(nsColor: .quaternaryLabelColor), in: Capsule())
+            .font(.caption.weight(.medium))
+            .foregroundStyle(variant == "git" ? Color.orange : Color.blue)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background((variant == "git" ? Color.orange : Color.blue).opacity(0.10), in: Capsule())
     }
 }
 
@@ -125,6 +140,11 @@ struct Panel<Content: View>: View {
     var body: some View {
         GroupBox {
             content.padding(.vertical, padding * 0.15)
+        }
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(.white.opacity(0.35), lineWidth: 1)
         }
     }
 }
@@ -161,7 +181,7 @@ struct ProgressLine: View {
         ProgressView(value: value)
             .tint(failed ? .red : .accentColor)
             .progressViewStyle(.linear)
-        .frame(height: height)
+            .frame(height: height)
     }
 }
 
@@ -173,9 +193,11 @@ struct EmptyState: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Image(systemName: "shippingbox")
-                .font(.system(size: 28, weight: .regular))
-                .foregroundStyle(.secondary)
+            Image(systemName: "sparkles.rectangle.stack")
+                .font(.system(size: 32, weight: .regular))
+                .foregroundStyle(.tint)
+                .frame(width: 64, height: 64)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             Text(title)
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.primary)
@@ -191,6 +213,32 @@ struct EmptyState: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 54)
+        .padding(.vertical, 64)
+    }
+}
+
+struct HomeintoshMark: View {
+    var size: CGFloat = 44
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
+                .fill(LinearGradient(
+                    colors: [Color.accentColor, Color.accentColor.opacity(0.72), Color.cyan.opacity(0.72)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ))
+            Image(systemName: "shippingbox.fill")
+                .font(.system(size: size * 0.43, weight: .medium))
+                .foregroundStyle(.white)
+                .symbolRenderingMode(.hierarchical)
+        }
+        .frame(width: size, height: size)
+        .overlay {
+            RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
+                .strokeBorder(.white.opacity(0.38), lineWidth: 1)
+        }
+        .shadow(color: Color.accentColor.opacity(0.20), radius: 8, y: 4)
+        .accessibilityLabel("Homeintosh")
     }
 }

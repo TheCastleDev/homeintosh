@@ -39,8 +39,11 @@ jobs:
       - name: Build native macOS app
         run: ./macos/build-app.sh
 
+      - name: Install DMG packaging tool
+        run: brew install create-dmg
+
       - name: Package Intel Mac app
-        run: hdiutil create -volname Homeintosh -srcfolder macos/build/Homeintosh.app -ov -format UDZO Homeintosh-macos-intel.dmg
+        run: ./macos/package-dmg.sh
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
