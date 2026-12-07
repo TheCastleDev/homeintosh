@@ -40,13 +40,13 @@ jobs:
         run: ./macos/build-app.sh
 
       - name: Package Intel Mac app
-        run: ditto -c -k --sequesterRsrc --keepParent macos/build/Homeintosh.app Homeintosh-macos-intel.zip
+        run: hdiutil create -volname Homeintosh -srcfolder macos/build/Homeintosh.app -ov -format UDZO Homeintosh-macos-intel.dmg
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: Homeintosh-macos-intel
-          path: Homeintosh-macos-intel.zip
+          path: Homeintosh-macos-intel.dmg
           if-no-files-found: error
 
       - name: Publish GitHub release
@@ -61,4 +61,4 @@ jobs:
             release_tag="build-${GITHUB_SHA:0:7}"
             release_title="Homeintosh build ${GITHUB_SHA:0:7}"
           fi
-          gh release create "$release_tag" Homeintosh-macos-intel.zip --target "$GITHUB_SHA" --generate-notes --title "$release_title" --latest
+          gh release create "$release_tag" Homeintosh-macos-intel.dmg --target "$GITHUB_SHA" --generate-notes --title "$release_title" --latest
