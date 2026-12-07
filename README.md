@@ -4,10 +4,9 @@ Gestor de paquetes para **Mac Intel** con una idea sencilla: las recetas viven e
 repositorio, la instalación ocurre en tu Mac y puedes controlarlo todo desde una web o
 desde una app nativa.
 
-- **Daemon en Rust** (`homeintosh`) con API local y conexión saliente por WebSocket.
-- **Hub en Cloudflare Workers + Durable Objects**: cuentas, catálogo, comentarios,
-  favoritos, publicación de recetas y cola de trabajos en tiempo real.
-- **Panel web en Astro** con descarga, instalación, actualización y progreso en directo.
+- **Daemon en Rust** (`homeintosh`) con API y WebSocket ligados a `127.0.0.1`.
+- **Cloudflare Workers** para catálogo público, cuentas, comentarios, favoritos y publicación.
+- **Panel web en Astro** que envía las órdenes solo al daemon local de quien lo abre.
 - **App nativa en SwiftUI** que arranca el daemon y habla con la API local.
 
 Web: <https://homeintosh.thecastledev.es>
@@ -18,21 +17,18 @@ Repositorio de recetas de la comunidad:
 ## Cómo funciona
 
 ```
-Navegador / App SwiftUI
-        │  HTTP + WebSocket
-        ▼
-Cloudflare Worker ── Durable Object Hub ──► WebSocket saliente
-        │                                        │
-        ▼                                        ▼
-Durable Object Registry                    homeintosh daemon
-(catálogo y cuentas)                       (tu Mac, 127.0.0.1:7788)
-                                                 │
-                                                 ▼
-                                          ~/.homeintosh
+Navegador / App SwiftUI ── HTTP + WebSocket ──► homeintosh daemon
+      │                                        (este Mac, 127.0.0.1:7788)
+      │                                             │
+      │                                             ▼
+      │                                        ~/.homeintosh
+      │
+      └── HTTPS: catálogo, cuentas y recetas ──► Cloudflare Worker
 ```
 
-El daemon **nunca abre puertos hacia Internet**: se conecta él al hub. La app enlaza
-automáticamente el hub público sin pedir un token ni cambios en el router.
+El daemon escucha solo en `127.0.0.1`; no se conecta a un hub remoto y no expone Macs en
+la web. La página pública consulta el catálogo en Cloudflare, pero las órdenes y el
+progreso pasan por HTTP y WebSocket locales al daemon del mismo Mac.
 
 ## Requisitos
 
@@ -47,7 +43,7 @@ automáticamente el hub público sin pedir un token ni cambios en el router.
 # Daemon + CLI
 cargo build --release
 
-# API local + puente al hub
+# API local + WebSocket local
 ./target/release/homeintosh serve
 
 # La app nativa, que incluye el daemon en Resources
@@ -57,15 +53,15 @@ open macos/Homeintosh.app
 
 La API local escucha en `http://127.0.0.1:7788`.
 
-### Conectar una Mac al hub
+### Añadir el catálogo Homeintosh
 
 ```bash
 ./target/release/homeintosh connect https://homeintosh.thecastledev.es
 ./target/release/homeintosh serve
 ```
 
-El comando añade automáticamente el catálogo del hub como repositorio y sincroniza las
-recetas.
+El comando añade el catálogo como repositorio y sincroniza las recetas. No publica la
+identidad de este Mac ni habilita control remoto desde Cloudflare.
 
 ## CLI
 
@@ -91,6 +87,13 @@ homeintosh status
 
 Una receta es un Markdown con front matter `---`. Hay tres variantes y una receta puede
 declarar una o varias:
+
+En el catálogo web cada receta debe funcionar en Mac Intel. Apple Silicon es opcional; al
+publicar se puede marcar esa compatibilidad para filtrar el catálogo. En una receta manual:
+
+```yaml
+architectures: [intel, apple-silicon]
+```
 
 ### `bin`: un único enlace de descarga
 
@@ -189,15 +192,15 @@ En producción (`web/.prod.vars` o `wrangler secret`):
 
 ```
 crates/homeintosh-core/   Recetas, repositorios, estado e instalación
-crates/homeintoshd/       Daemon, API local, cola de trabajos y puente WebSocket
-web/                      Panel Astro + Worker con Durable Objects
+crates/homeintoshd/       Daemon, API local, cola de trabajos y WebSocket local
+web/                      Panel Astro + Worker con Durable Objects para el registro
 macos/                    App SwiftUI y script de empaquetado
 ```
 
 ## Estado
 
-El proyecto está en desarrollo activo. Las instalaciones `bin`, `git` y `app`, el hub en
-tiempo real y el catálogo web funcionan de extremo a extremo en macOS Intel.
+El proyecto está en desarrollo activo. Las instalaciones `bin`, `git` y `app`, el
+progreso local en tiempo real y el catálogo web funcionan en macOS Intel.
 
 ## Licencia
 

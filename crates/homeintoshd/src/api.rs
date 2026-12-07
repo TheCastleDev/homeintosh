@@ -1,9 +1,10 @@
-//! Local HTTP API used by the macOS app, the CLI and (through the bridge) the web.
+//! Local HTTP and WebSocket API used by the macOS app, CLI and same-Mac web page.
 
 use crate::jobs;
 use crate::state::AppState;
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
@@ -13,7 +14,13 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{AllowOrigin, CorsLayer};
+
+const WEB_ORIGINS: [&str; 3] = [
+    "https://homeintosh.thecastledev.es",
+    "http://localhost:4321",
+    "http://127.0.0.1:4321",
+];
 
 pub struct ApiError(pub anyhow::Error);
 
@@ -68,6 +75,7 @@ struct ConnectRequest {
 pub fn router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/api/health", get(health))
+        .route("/api/events", get(events))
         .route("/api/status", get(status))
         .route("/api/recipes", get(recipes))
         .route("/api/installed", get(installed))
@@ -81,7 +89,17 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/repos/{name}", delete(remove_repo))
         .route("/api/config", get(config))
         .route("/api/connect", post(connect))
-        .layer(CorsLayer::permissive())
+        .layer(
+            CorsLayer::new()
+                .allow_origin(AllowOrigin::list([
+                    HeaderValue::from_static(WEB_ORIGINS[0]),
+                    HeaderValue::from_static(WEB_ORIGINS[1]),
+                    HeaderValue::from_static(WEB_ORIGINS[2]),
+                ]))
+                .allow_methods([Method::GET, Method::POST, Method::DELETE])
+                .allow_headers([axum::http::header::CONTENT_TYPE])
+                .allow_private_network(true),
+        )
         .with_state(state)
 }
 
@@ -95,6 +113,47 @@ pub async fn serve(state: Arc<AppState>, port: u16) -> anyhow::Result<()> {
 
 async fn health() -> Json<Value> {
     Json(json!({ "ok": true, "service": "homeintosh", "version": homeintosh_core::VERSION }))
+}
+
+async fn events(
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
+    ws: WebSocketUpgrade,
+) -> Response {
+    let origin = headers
+        .get(axum::http::header::ORIGIN)
+        .and_then(|value| value.to_str().ok());
+    if origin.is_none_or(|value| !WEB_ORIGINS.contains(&value)) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    ws.on_upgrade(move |socket| stream_events(socket, state))
+}
+
+async fn stream_events(mut socket: WebSocket, state: Arc<AppState>) {
+    let mut events = state.events.subscribe();
+    loop {
+        tokio::select! {
+            message = socket.recv() => {
+                match message {
+                    Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+                    _ => {}
+                }
+            }
+            event = events.recv() => {
+                let Ok(job) = event else { continue };
+                let finished = job.status == "done" || job.status == "failed";
+                if socket.send(Message::Text(json!({ "type": "job", "job": job }).to_string().into())).await.is_err() {
+                    break;
+                }
+                if finished {
+                    let installed = state.home.load_state().map(|saved| saved.installed.into_values().collect::<Vec<_>>()).unwrap_or_default();
+                    if socket.send(Message::Text(json!({ "type": "installed", "installed": installed }).to_string().into())).await.is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+    }
 }
 
 async fn status(State(state): State<Arc<AppState>>) -> Result<Json<Value>, ApiError> {

@@ -13,6 +13,7 @@ interface Recipe {
   homepage: string | null;
   license: string | null;
   tags: string[];
+  architectures: Architecture[];
   md: string;
   readme: string;
   github: string | null;
@@ -79,6 +80,7 @@ interface User {
 
 type View = "discover" | "favorites" | "activity" | "publish";
 type Filter = "app" | "bin" | "git" | "installed";
+type Architecture = "intel" | "apple-silicon";
 type ToastKind = "info" | "success" | "error";
 
 interface Draft {
@@ -90,6 +92,7 @@ interface Draft {
   homepage: string;
   license: string;
   tags: string[];
+  architectures: Architecture[];
   github_url: string;
   readme: string;
   icon_data_url: string;
@@ -107,7 +110,7 @@ interface Draft {
 // ------------------------------------------------------------------ //
 
 const TOKEN_KEY = "homeintosh.token";
-const AGENT_KEY = "homeintosh.agent";
+const LOCAL_API = "http://127.0.0.1:7788";
 
 const state = {
   token: localStorage.getItem(TOKEN_KEY) ?? "",
@@ -116,10 +119,11 @@ const state = {
   favorites: new Set<string>(),
   recipes: [] as Recipe[],
   agents: [] as Agent[],
-  activeAgentId: localStorage.getItem(AGENT_KEY) ?? "",
+  activeAgentId: "local",
   jobs: new Map<string, Job>(),
   view: "discover" as View,
   filters: new Set<Filter>(),
+  architectureFilters: new Set<Architecture>(),
   search: "",
   selectedId: null as string | null,
   dialogTab: "about" as "about" | "comments",
@@ -254,6 +258,29 @@ async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
       data && typeof data === "object" && "error" in data
         ? String((data as { error: unknown }).error)
         : `Error ${response.status}`;
+    throw new Error(message);
+  }
+  return data as T;
+}
+
+async function localApi<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const headers = new Headers(options.headers ?? {});
+  if (options.body && !headers.has("content-type")) headers.set("content-type", "application/json");
+  let response: Response;
+  try {
+    response = await fetch(`${LOCAL_API}${path}`, { ...options, headers, mode: "cors" });
+  } catch {
+    throw new Error("No encuentro Homeintosh en este Mac. Abre la app y vuelve a intentarlo.");
+  }
+  const text = await response.text();
+  let data: unknown = null;
+  if (text) {
+    try { data = JSON.parse(text); } catch { data = text; }
+  }
+  if (!response.ok) {
+    const message = data && typeof data === "object" && "error" in data
+      ? String((data as { error: unknown }).error)
+      : `Error ${response.status}`;
     throw new Error(message);
   }
   return data as T;
@@ -429,6 +456,9 @@ function visibleRecipes(scope: View): Recipe[] {
     );
   }
   if (state.filters.has("installed")) list = list.filter((recipe) => installedRecord(recipe.id));
+  if (state.architectureFilters.size) {
+    list = list.filter((recipe) => [...state.architectureFilters].some((architecture) => recipe.architectures?.includes(architecture)));
+  }
   const needle = state.search.trim().toLowerCase();
   if (needle) {
     list = list.filter((recipe) => {
@@ -505,7 +535,6 @@ function renderAccount(): void {
 function renderAgentPicker(): void {
   const picker = el("agent-picker");
   const empty = el("agent-empty");
-  const select = el<HTMLSelectElement>("agent-select");
   const dot = el("agent-dot");
 
   if (!state.agents.length) {
@@ -514,21 +543,10 @@ function renderAgentPicker(): void {
     return;
   }
 
-  const agent = activeAgent();
-  if (agent && agent.id !== state.activeAgentId) {
-    state.activeAgentId = agent.id;
-    localStorage.setItem(AGENT_KEY, agent.id);
-  }
-
+  const agent = state.agents[0];
   picker.hidden = false;
   empty.hidden = true;
-  select.innerHTML = state.agents
-    .map(
-      (item) =>
-        `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}${item.online ? "" : " · offline"}</option>`,
-    )
-    .join("");
-  if (agent) select.value = agent.id;
+  el("agent-label").textContent = agent.name;
   dot.className = `agent-dot${agent?.online ? "" : " offline"}`;
 }
 
@@ -552,6 +570,9 @@ function recipeCard(recipe: Recipe): string {
   if (recipe.app) badges.push('<span class="badge app">App</span>');
   if (recipe.bin) badges.push('<span class="badge bin">Binario</span>');
   if (recipe.git && !recipe.bin) badges.push('<span class="badge git">Fuente</span>');
+  for (const architecture of recipe.architectures ?? ["intel"]) {
+    badges.push(`<span class="badge architecture">${architecture === "intel" ? "Intel" : "Apple Silicon"}</span>`);
+  }
 
   const tags = recipe.tags
     .slice(0, 4)
@@ -888,6 +909,7 @@ function renderRecipeDialog(): void {
         <div class="fact"><span>Mantenedor en Homeintosh</span><b>${escapeHtml(recipe.owner_handle || "—")}</b></div>
         <div class="fact"><span>Instalaciones</span><b>${recipe.installs}</b></div>
         <div class="fact"><span>Variantes</span><b>${[recipe.app ? "app" : "", recipe.bin ? "binaria" : "", recipe.git ? "fuente" : ""].filter(Boolean).join(", ") || "—"}</b></div>
+        <div class="fact"><span>Arquitecturas</span><b>${(recipe.architectures ?? ["intel"]).map((architecture) => architecture === "intel" ? "Intel" : "Apple Silicon").join(", ")}</b></div>
         <div class="fact"><span>Actualizada</span><b>${relativeTime(recipe.updated_at)}</b></div>
       </div>
       <div class="readme">${renderMarkdown(recipe.readme)}</div>
@@ -996,13 +1018,10 @@ async function dispatch(action: string, recipe: Recipe, variant?: string): Promi
     return;
   }
   try {
-    await api("/api/command", {
+    const endpoint = action === "update" ? "update" : action === "uninstall" ? "uninstall" : "install";
+    await localApi(`/api/${endpoint}`, {
       method: "POST",
-      body: JSON.stringify({
-        agentId: agent.id,
-        action,
-        payload: { id: recipe.id, name: recipe.name, variant },
-      }),
+      body: JSON.stringify({ id: recipe.id, name: recipe.name, variant, recipe: recipe.md }),
     });
   } catch (error) {
     toast(error instanceof Error ? error.message : String(error), "error");
@@ -1172,16 +1191,26 @@ async function loadRecipes(): Promise<void> {
 
 async function loadAgents(): Promise<void> {
   try {
-    const response = await api<{ agents: Agent[] }>("/api/agents");
-    state.agents = response.agents;
-    const current = state.agents.find((agent) => agent.id === state.activeAgentId);
-    if (!current) {
-      const next = state.agents.find((agent) => agent.online) ?? state.agents[0];
-      state.activeAgentId = next?.id ?? "";
-      if (next) localStorage.setItem(AGENT_KEY, next.id);
-    }
+    const [status, installed] = await Promise.all([
+      localApi<{ version: string; installed: number; cloud?: { connected: boolean } }>("/api/status"),
+      localApi<{ installed: AgentInstalled[]; active: Job[] }>("/api/installed"),
+    ]);
+    state.agents = [{
+      id: "local",
+      name: "Este Mac",
+      platform: "darwin",
+      arch: "x86_64",
+      daemon: status.version,
+      installed: installed.installed,
+      recipes: 0,
+      last_seen: Date.now() / 1000,
+      online: true,
+    }];
+    state.activeAgentId = "local";
+    for (const job of installed.active) state.jobs.set(job.id, job);
   } catch {
     state.agents = [];
+    state.activeAgentId = "";
   }
 }
 
@@ -1214,8 +1243,7 @@ async function loadSession(): Promise<void> {
 
 function connectWS(): void {
   disconnectWS();
-  const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-  const url = `${protocol}//${location.host}/api/hub/ws`;
+  const url = `${LOCAL_API.replace(/^http:/, "ws:")}/api/events`;
   let socket: WebSocket;
   try {
     socket = new WebSocket(url);
@@ -1233,7 +1261,7 @@ function connectWS(): void {
     } catch {
       return;
     }
-    handleHubMessage(message);
+    handleLocalMessage(message);
   });
 
   socket.addEventListener("close", () => {
@@ -1273,7 +1301,7 @@ function disconnectWS(): void {
   }
 }
 
-function handleHubMessage(message: Record<string, unknown>): void {
+function handleLocalMessage(message: Record<string, unknown>): void {
   const type = String(message.type ?? "");
 
   if (type === "agents" && Array.isArray(message.agents)) {
@@ -1283,7 +1311,7 @@ function handleHubMessage(message: Record<string, unknown>): void {
   }
 
   if (type === "installed" && Array.isArray(message.installed)) {
-    const agentId = String(message.agentId ?? "");
+    const agentId = String(message.agentId ?? "local");
     const agent = state.agents.find((item) => item.id === agentId);
     if (agent) agent.installed = message.installed as AgentInstalled[];
     scheduleRender();
@@ -1353,15 +1381,9 @@ function bind(): void {
     if (target.dataset.action === "logout") logout();
   });
 
-  el("agent-select").addEventListener("change", (event) => {
-    state.activeAgentId = (event.target as HTMLSelectElement).value;
-    localStorage.setItem(AGENT_KEY, state.activeAgentId);
-    renderAll();
-  });
-
   el("agent-empty").addEventListener("click", () => {
     toast(
-      "Instala y abre Homeintosh en tu Mac; el daemon se conecta automáticamente al hub.",
+      "Abre Homeintosh en este Mac. La página se conecta automáticamente al daemon local.",
       "info",
       "Conectar una Mac",
     );
@@ -1383,13 +1405,24 @@ function bind(): void {
       if (state.filters.has(filter)) state.filters.delete(filter);
       else state.filters.add(filter);
     }
-    document.querySelectorAll<HTMLElement>(".filter").forEach((item) => {
+    document.querySelectorAll<HTMLElement>("#filters [data-filter]").forEach((item) => {
       const active = item.dataset.filter === "all"
         ? state.filters.size === 0
         : state.filters.has(item.dataset.filter as Filter);
       item.classList.toggle("is-active", active);
       item.setAttribute("aria-pressed", String(active));
     });
+    renderRecipes();
+  });
+
+  el("architecture-filters").addEventListener("click", (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-architecture-filter]");
+    if (!button) return;
+    const architecture = button.dataset.architectureFilter as Architecture;
+    if (state.architectureFilters.has(architecture)) state.architectureFilters.delete(architecture);
+    else state.architectureFilters.add(architecture);
+    button.classList.toggle("is-active", state.architectureFilters.has(architecture));
+    button.setAttribute("aria-pressed", String(state.architectureFilters.has(architecture)));
     renderRecipes();
   });
 
@@ -1446,7 +1479,7 @@ function bind(): void {
     loadAgents()
       .then(() => {
         renderAll();
-        toast("Lista de Macs actualizada.", "success");
+        toast("Estado de este Mac actualizado.", "success");
       })
       .catch((error: unknown) =>
         toast(error instanceof Error ? error.message : String(error), "error"),
@@ -1601,6 +1634,7 @@ function fillPublishForm(recipe: Recipe): void {
   el<HTMLInputElement>("f-description").value = recipe.description;
   el<HTMLInputElement>("f-homepage").value = recipe.homepage ?? "";
   el<HTMLInputElement>("f-license").value = recipe.license ?? "";
+  el<HTMLInputElement>("f-apple-silicon").checked = (recipe.architectures ?? ["intel"]).includes("apple-silicon");
   el<HTMLInputElement>("f-tags").value = recipe.tags.join(", ");
   el<HTMLInputElement>("f-bin-url").value = recipe.bin?.url ?? "";
   el<HTMLInputElement>("f-app-url").value = recipe.app?.url ?? "";
@@ -1670,6 +1704,7 @@ async function importRecipe(): Promise<void> {
     el<HTMLInputElement>("f-description").value = draft.description;
     el<HTMLInputElement>("f-homepage").value = draft.homepage;
     el<HTMLInputElement>("f-license").value = draft.license;
+    el<HTMLInputElement>("f-apple-silicon").checked = draft.architectures.includes("apple-silicon");
     el<HTMLInputElement>("f-tags").value = draft.tags.join(", ");
     el<HTMLInputElement>("f-bin-url").value = draft.bin_url;
     el<HTMLInputElement>("f-app-url").value = draft.app_url;
@@ -1730,6 +1765,7 @@ async function submitPublish(event: Event): Promise<void> {
       .split(",")
       .map((tag) => tag.trim())
       .filter(Boolean),
+    architectures: ["intel", ...(el<HTMLInputElement>("f-apple-silicon").checked ? ["apple-silicon"] : [])],
     readme: valueOf("f-readme"),
     github_url: state.importGithub || undefined,
     icon_data_url: state.iconData || undefined,

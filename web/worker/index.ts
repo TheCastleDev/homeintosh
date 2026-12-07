@@ -3,7 +3,6 @@ import { DurableObject } from "cloudflare:workers";
 export interface Env {
   ASSETS: Fetcher;
   REGISTRY: DurableObjectNamespace<Registry>;
-  HUB: DurableObjectNamespace<Hub>;
   DASHBOARD_TOKEN: string;
   GITHUB_TOKEN?: string;
   PUBLIC_ORIGIN?: string;
@@ -18,6 +17,7 @@ interface RecipeRecord {
   homepage: string | null;
   license: string | null;
   tags: string[];
+  architectures: Architecture[];
   md: string;
   readme: string;
   github: string | null;
@@ -32,6 +32,8 @@ interface RecipeRecord {
   git: { url: string; rev: string; commands: string } | null;
   app: { url: string } | null;
 }
+
+type Architecture = "intel" | "apple-silicon";
 
 interface UserPublic {
   id: string;
@@ -69,6 +71,7 @@ interface PublishBody {
   homepage?: string;
   license?: string;
   tags?: string[];
+  architectures?: string[];
   readme?: string;
   github_url?: string;
   icon_data_url?: string;
@@ -123,10 +126,9 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
   const path = url.pathname;
   const method = request.method;
   const registry = env.REGISTRY.getByName("registry");
-  const hub = env.HUB.getByName("main");
 
   if (path === "/api/health") {
-    return json({ ok: true, service: "homeintosh-hub", version: "0.2.0" });
+    return json({ ok: true, service: "homeintosh-catalog", version: "0.2.0" });
   }
 
   if (path === "/api/auth" && method === "GET") {
@@ -179,62 +181,6 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
     if (!user) return unauthorized();
     if (user.id === "admin") return json({ user, favorites: [], isAdmin: true });
     return json({ user, favorites: await registry.favorites(user.id), isAdmin: false });
-  }
-
-  /* ---------------------------------------------------------------- */
-  /* Agents and live hub                                               */
-  /* ---------------------------------------------------------------- */
-
-  if (path === "/api/agent" && method === "GET") {
-    const agentId = slug(url.searchParams.get("agent") || "mac");
-    const name = url.searchParams.get("name") || agentId;
-    const target = new URL(request.url);
-    target.pathname = "/ws";
-    target.search = `?role=agent&agentId=${encodeURIComponent(agentId)}&name=${encodeURIComponent(name)}`;
-    return hub.fetch(new Request(target.toString(), request));
-  }
-
-  if (path === "/api/hub/ws" && method === "GET") {
-    const target = new URL(request.url);
-    target.pathname = "/ws";
-    target.search = "?role=browser";
-    return hub.fetch(new Request(target.toString(), request));
-  }
-
-  if (path === "/api/agents" && method === "GET") {
-    return json({ agents: await hub.agents() }, 200, PUBLIC_HEADERS);
-  }
-
-  if (path === "/api/command" && method === "POST") {
-    const body = (await request.json()) as {
-      agentId?: string;
-      action?: string;
-      payload?: { id?: string; variant?: string; name?: string };
-    };
-    const agentId = body.agentId;
-    const action = body.action;
-    if (!agentId || !action) return json({ error: "agentId and action are required" }, 400);
-    if (!["install", "update", "uninstall", "refresh"].includes(action)) {
-      return json({ error: `unsupported action ${action}` }, 400);
-    }
-    const payload = body.payload ?? {};
-    let recipeMd: string | undefined;
-    if ((action === "install" || action === "update") && payload.id) {
-      const recipe = await registry.get(payload.id);
-      if (!recipe) return json({ error: `recipe ${payload.id} not found` }, 404);
-      recipeMd = recipe.md;
-      if (action === "install") await registry.bump(payload.id);
-    }
-    if ((action === "uninstall" || action === "install" || action === "update") && !payload.id) {
-      return json({ error: "payload.id is required" }, 400);
-    }
-    const commandId = crypto.randomUUID();
-    const result = await hub.command(agentId, {
-      commandId,
-      action,
-      payload: { ...payload, recipe_md: recipeMd },
-    });
-    return json({ ok: true, commandId, ...result });
   }
 
   /* ---------------------------------------------------------------- */
@@ -363,14 +309,13 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
 
   if (path === "/api/stats" && method === "GET") {
     const recipes = await registry.list();
-    const agents = await hub.agents();
     const comments = recipes.reduce((sum, recipe) => sum + (recipe.comment_count || 0), 0);
     return json({
       recipes: recipes.length,
       installs: recipes.reduce((sum, recipe) => sum + (recipe.installs || 0), 0),
       comments,
-      agents: agents.length,
-      online: agents.filter((agent) => agent.online).length,
+      agents: 0,
+      online: 0,
     });
   }
 
@@ -464,7 +409,7 @@ async function passwordHash(password: string, salt: string): Promise<string> {
 /* ------------------------------------------------------------------ */
 
 const RECIPE_SELECT = `
-  SELECT r.id, r.name, r.version, r.creator, r.description, r.homepage, r.license, r.tags, r.md,
+  SELECT r.id, r.name, r.version, r.creator, r.description, r.homepage, r.license, r.tags, r.architectures, r.md,
          r.readme, r.github, (r.icon IS NOT NULL) AS has_icon, r.installs, r.updated_at,
          r.owner_id, u.handle AS owner_handle,
          (SELECT COUNT(*) FROM favorites f WHERE f.recipe_id = r.id) AS favorite_count,
@@ -485,6 +430,7 @@ export class Registry extends DurableObject<Env> {
         homepage TEXT,
         license TEXT,
         tags TEXT NOT NULL DEFAULT '[]',
+        architectures TEXT NOT NULL DEFAULT '["intel"]',
         md TEXT NOT NULL,
         readme TEXT NOT NULL DEFAULT '',
         github TEXT,
@@ -534,6 +480,9 @@ export class Registry extends DurableObject<Env> {
       if (!columns.some((column) => column.name === "owner_id")) {
         ctx.storage.sql.exec("ALTER TABLE recipes ADD COLUMN owner_id TEXT");
       }
+      if (!columns.some((column) => column.name === "architectures")) {
+        ctx.storage.sql.exec("ALTER TABLE recipes ADD COLUMN architectures TEXT NOT NULL DEFAULT '[\"intel\"]'");
+      }
     } catch (error) {
       console.warn("recipe migration", error);
     }
@@ -559,12 +508,12 @@ export class Registry extends DurableObject<Env> {
   ): Promise<void> {
     this.ctx.storage.sql.exec(
       `INSERT INTO recipes
-        (id, name, version, creator, description, homepage, license, tags, md, readme, github, owner_id, installs, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+        (id, name, version, creator, description, homepage, license, tags, architectures, md, readme, github, owner_id, installs, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
        ON CONFLICT(id) DO UPDATE SET
          name = excluded.name, version = excluded.version, creator = excluded.creator,
          description = excluded.description, homepage = excluded.homepage, license = excluded.license,
-         tags = excluded.tags, md = excluded.md, readme = excluded.readme, github = excluded.github,
+         tags = excluded.tags, architectures = excluded.architectures, md = excluded.md, readme = excluded.readme, github = excluded.github,
          owner_id = COALESCE(excluded.owner_id, recipes.owner_id),
          updated_at = excluded.updated_at`,
       record.id,
@@ -575,6 +524,7 @@ export class Registry extends DurableObject<Env> {
       record.homepage,
       record.license,
       JSON.stringify(record.tags),
+      JSON.stringify(record.architectures),
       record.md,
       record.readme,
       record.github,
@@ -770,6 +720,16 @@ function rowToRecipe(row: Record<string, unknown>): RecipeRecord {
   } catch {
     tags = [];
   }
+  let architectures: Architecture[] = ["intel"];
+  try {
+    const stored = JSON.parse((row.architectures as string) || '["intel"]');
+    if (Array.isArray(stored)) {
+      architectures = [...new Set<Architecture>(stored.filter((value): value is Architecture => value === "intel" || value === "apple-silicon"))];
+    }
+  } catch {
+    architectures = ["intel"];
+  }
+  if (!architectures.includes("intel")) architectures.unshift("intel");
   const md = (row.md as string) || "";
   const meta = parseFrontmatter(md).meta;
   const binMap = map(meta.bin);
@@ -787,6 +747,7 @@ function rowToRecipe(row: Record<string, unknown>): RecipeRecord {
     homepage: (row.homepage as string) || null,
     license: (row.license as string) || null,
     tags,
+    architectures,
     md,
     readme: (row.readme as string) || "",
     github: (row.github as string) || null,
@@ -811,7 +772,7 @@ function rowToRecipe(row: Record<string, unknown>): RecipeRecord {
 }
 
 /* ------------------------------------------------------------------ */
-/* Realtime hub                                                        */
+/* Legacy class retained for the already-applied DO migration. It has no binding or routes. */
 /* ------------------------------------------------------------------ */
 
 interface Attachment {
@@ -989,6 +950,11 @@ async function publishRecipe(
   const id = slug(body.id || body.name || "");
   if (!id) throw new Error("recipe needs a name or id");
   if (!body.creator?.trim()) throw new Error("recipe needs the original developer or repository owner");
+  const architectures = [...new Set((body.architectures ?? []).map((value) => String(value).trim()))];
+  if (!architectures.includes("intel")) throw new Error("todas las recetas deben funcionar en Mac Intel");
+  if (architectures.some((value) => value !== "intel" && value !== "apple-silicon")) {
+    throw new Error("unsupported Mac architecture");
+  }
   if (!body.bin_url && !body.git_url && !body.app_url) {
     throw new Error("recipe needs a download link (bin or app) or a git repository");
   }
@@ -1019,6 +985,7 @@ async function publishRecipe(
     version,
     description,
     tags,
+    architectures: architectures as Architecture[],
     readme,
     icon: iconUrl,
     bin_url: body.bin_url?.trim(),
@@ -1035,6 +1002,7 @@ async function publishRecipe(
     homepage: body.homepage?.trim() || null,
     license: body.license?.trim() || null,
     tags,
+    architectures: architectures as Architecture[],
     md,
     readme,
     github: body.github_url?.trim() || null,
@@ -1062,6 +1030,7 @@ function buildMarkdown(body: PublishBody & { icon?: string }): string {
   if (body.homepage) lines.push(`homepage: ${body.homepage.trim()}`);
   if (body.license) lines.push(`license: ${body.license.trim()}`);
   if (body.tags?.length) lines.push(`tags: [${body.tags.map(singleLine).join(", ")}]`);
+  lines.push(`architectures: [${(body.architectures ?? ["intel"]).join(", ")}]`);
   if (body.icon) lines.push(`icon: ${body.icon}`);
   if (body.bin_url) {
     lines.push(`bin: ${body.bin_url.trim()}`);
@@ -1136,6 +1105,7 @@ interface GithubDraft {
   homepage: string;
   license: string;
   tags: string[];
+  architectures: Architecture[];
   github_url: string;
   readme: string;
   icon_data_url: string;
@@ -1220,6 +1190,13 @@ async function importFromGithub(input: string, env: Env): Promise<GithubDraft> {
     url: asset.browser_download_url as string,
     size: Number(asset.size) || 0,
   }));
+  const declaredArchitectures = list(meta.architectures).map((value) => value.toLowerCase());
+  const architectures: Architecture[] = ["intel"];
+  if (
+    declaredArchitectures.includes("apple-silicon") ||
+    declaredArchitectures.includes("arm64") ||
+    assets.some((asset) => /(?:arm64|aarch64|apple[-_ ]?silicon|m[1-9](?:\b|[-_.]))/i.test(asset.name))
+  ) architectures.push("apple-silicon");
   const platformAsset = pickAsset(assets);
   const appAsset = pickAppAsset(assets);
   const binFromMeta = map(meta.bin);
@@ -1260,6 +1237,7 @@ async function importFromGithub(input: string, env: Env): Promise<GithubDraft> {
     homepage: str(meta.homepage) || info.html_url,
     license: str(meta.license) || info.license?.spdx_id || "",
     tags,
+    architectures,
     github_url: info.html_url,
     readme: body.trim(),
     icon_data_url: iconData,

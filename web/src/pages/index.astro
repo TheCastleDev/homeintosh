@@ -47,11 +47,11 @@ import "../styles/global.css";
         <div class="header-right">
           <div class="agent-picker" id="agent-picker" hidden>
             <span class="agent-dot" id="agent-dot"></span>
-            <select id="agent-select" aria-label="Mac de destino"></select>
+            <span id="agent-label">Este Mac</span>
           </div>
           <button class="agent-empty" id="agent-empty" type="button">
             <span class="agent-dot offline"></span>
-            Sin Mac conectada
+            Homeintosh no está abierto en este Mac
           </button>
           <div class="account" id="account"></div>
         </div>
@@ -72,7 +72,7 @@ import "../styles/global.css";
             <div class="intro-stats" id="intro-stats">
               <div><strong id="stat-recipes">—</strong><span>recetas</span></div>
               <div><strong id="stat-installs">—</strong><span>instalaciones</span></div>
-              <div><strong id="stat-agents">—</strong><span>Macs conectadas</span></div>
+              <div><strong id="stat-agents">—</strong><span>Mac local</span></div>
             </div>
             <div class="intro-actions">
               <a class="btn btn-primary btn-download" href="https://github.com/TheCastleDev/homeintosh/releases/latest/download/Homeintosh-macos-intel.zip">
@@ -88,7 +88,7 @@ import "../styles/global.css";
                 <span class="step-num">1</span>
                 <div>
                   <h3>Conecta tu Mac</h3>
-                  <p>El daemon se enlaza por WebSocket. Sin abrir puertos ni tocar el router.</p>
+                  <p>Esta página se conecta por WebSocket al daemon local. No controla otros Macs.</p>
                 </div>
               </div>
               <div class="step">
@@ -108,8 +108,8 @@ import "../styles/global.css";
             </div>
             <details class="connect-help">
               <summary>Conectar una Mac</summary>
-              <p>Instala Homeintosh y abre la app. Se conecta al hub y sincroniza el catálogo automáticamente.</p>
-              <p class="muted">La app inicia el daemon local al abrirse; no tienes que copiar tokens ni abrir puertos.</p>
+              <p>Abre Homeintosh para iniciar el daemon y conectar esta página a tu Mac local.</p>
+              <p class="muted">El catálogo se descarga desde la web pública; las órdenes y el progreso usan un WebSocket de localhost.</p>
             </details>
           </aside>
         </div>
@@ -131,6 +131,13 @@ import "../styles/global.css";
               <button class="filter" data-filter="installed" aria-pressed="false">Instaladas</button>
             </div>
             <span class="filter-note">Combina varios tipos</span>
+          </div>
+          <div class="filter-wrap architecture-filter-wrap">
+            <div class="filters" id="architecture-filters" aria-label="Filtrar por arquitectura">
+              <button class="filter" data-architecture-filter="intel" aria-pressed="false">Intel</button>
+              <button class="filter" data-architecture-filter="apple-silicon" aria-pressed="false">Apple Silicon</button>
+            </div>
+            <span class="filter-note">Elige arquitecturas; Intel es requisito para publicar</span>
           </div>
         </div>
 
@@ -179,11 +186,11 @@ import "../styles/global.css";
           </div>
 
           <aside class="panel side">
-            <div class="panel-head"><h2>Tus Macs</h2></div>
+            <div class="panel-head"><h2>Este Mac</h2></div>
             <div id="agents-list" class="agents"></div>
             <div class="empty compact" id="agents-empty">
-              <h3>Ninguna Mac conectada</h3>
-              <p>Conecta el daemon para poder instalar desde la web.</p>
+              <h3>Homeintosh no está abierto</h3>
+              <p>Abre Homeintosh en este Mac para instalar desde la web. La conexión se hace por localhost.</p>
             </div>
           </aside>
         </div>
@@ -248,6 +255,20 @@ import "../styles/global.css";
                 <input id="f-tags" name="tags" placeholder="cli, búsqueda, rust" />
               </label>
             </div>
+
+            <fieldset class="fieldset architecture-fieldset">
+              <legend>Arquitecturas compatibles</legend>
+              <label class="architecture-choice required">
+                <input type="checkbox" checked disabled aria-label="Intel obligatorio" />
+                <span><b>Intel</b><small>Obligatorio: debe funcionar en los Mac de la plataforma.</small></span>
+                <span class="required-pill">Obligatorio</span>
+              </label>
+              <label class="architecture-choice">
+                <input id="f-apple-silicon" type="checkbox" />
+                <span><b>Apple Silicon</b><small>Márcalo si también publicas una variante probada para Apple Silicon.</small></span>
+                <span class="optional-pill">Opcional</span>
+              </label>
+            </fieldset>
 
             <fieldset class="fieldset">
               <legend>Binario de línea de comandos</legend>

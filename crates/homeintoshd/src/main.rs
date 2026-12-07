@@ -1,5 +1,4 @@
 mod api;
-mod bridge;
 mod jobs;
 mod state;
 
@@ -14,7 +13,7 @@ use tracing_subscriber::EnvFilter;
 #[command(
     name = "homeintosh",
     version,
-    about = "A Homebrew-like package manager for Intel Macs, with a web hub",
+    about = "A Homebrew-like package manager for Intel Macs, with local web control",
     long_about = None
 )]
 struct Cli {
@@ -65,7 +64,7 @@ enum Command {
     },
     /// Refresh every repository.
     Sync,
-    /// Connect this machine to a Homeintosh web hub.
+    /// Add the Homeintosh recipe catalog.
     Connect {
         url: String,
         token: Option<String>,
@@ -345,11 +344,6 @@ async fn serve(home: Home, port: u16) -> Result<()> {
             }
         }
         sync_state.reload_recipes().await;
-    });
-
-    let bridge_state = state.clone();
-    tokio::spawn(async move {
-        bridge::run(bridge_state).await;
     });
 
     println!("homeintosh {} · {}", homeintosh_core::VERSION, state.home.root.display());
