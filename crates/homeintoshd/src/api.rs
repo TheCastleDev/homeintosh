@@ -77,6 +77,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/health", get(health))
         .route("/api/events", get(events))
         .route("/api/status", get(status))
+        .route("/api/docker", get(docker_status))
         .route("/api/recipes", get(recipes))
         .route("/api/installed", get(installed))
         .route("/api/jobs", get(list_jobs))
@@ -179,6 +180,34 @@ async fn status(State(state): State<Arc<AppState>>) -> Result<Json<Value>, ApiEr
         "cloud": cloud,
         "bin": state.home.bin_dir(),
     })))
+}
+
+async fn docker_status() -> Json<Value> {
+    let candidates = std::env::var_os("PATH")
+        .into_iter()
+        .flat_map(|path| std::env::split_paths(&path).map(|dir| dir.join("docker")).collect::<Vec<_>>())
+        .chain([
+            std::path::PathBuf::from("/usr/local/bin/docker"),
+            std::path::PathBuf::from("/opt/homebrew/bin/docker"),
+            std::path::PathBuf::from("/Applications/Docker.app/Contents/Resources/bin/docker"),
+        ]);
+    let binary = candidates.into_iter().find(|path| path.is_file());
+    let Some(binary) = binary else {
+        return Json(json!({ "installed": false, "configured": false }));
+    };
+
+    let configured = tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        tokio::process::Command::new(binary)
+            .arg("info")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .status(),
+    )
+    .await
+    .is_ok_and(|result| result.is_ok_and(|status| status.success()));
+    Json(json!({ "installed": true, "configured": configured }))
 }
 
 async fn recipes(State(state): State<Arc<AppState>>) -> Json<Value> {

@@ -111,6 +111,51 @@ struct SidebarView: View {
 
 }
 
+struct DockerView: View {
+    @EnvironmentObject private var store: Store
+
+    private var ready: Bool { store.dockerStatus.map { $0.installed && $0.configured } ?? false }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text("ENTORNO LOCAL")
+                    .font(Hint.monoSmall)
+                    .tracking(1.2)
+                    .foregroundStyle(Hint.lime)
+                Text("Docker")
+                    .font(.system(size: 30, weight: .semibold, design: .rounded))
+                Text("Comprueba Docker Desktop en este Mac. Homeintosh solo consulta el daemon local.")
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 16) {
+                Image(systemName: "shippingbox.fill")
+                    .font(.system(size: 26, weight: .medium))
+                    .foregroundStyle(Color.blue)
+                    .frame(width: 58, height: 58)
+                    .background(Color.blue.opacity(0.1), in: RoundedRectangle(cornerRadius: 16))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(store.dockerStatus == nil ? "Estado de Docker sin comprobar" : ready ? "Docker está instalado y listo" : "Docker no está listo")
+                        .font(.headline)
+                    Text(store.dockerStatus == nil
+                         ? "La comprobación se ejecuta en este equipo."
+                         : ready ? "El daemon Docker local responde correctamente." : "Se abrirá la receta de Docker para instalarlo o configurarlo.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Comprobar Docker") { store.refreshDocker() }
+                    .buttonStyle(.borderedProminent)
+            }
+            .padding(22)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            Spacer()
+        }
+        .padding(30)
+        .onAppear { store.refreshDocker() }
+    }
+}
+
 // MARK: - Detail router
 
 struct DetailView: View {
@@ -121,6 +166,7 @@ struct DetailView: View {
             Group {
                 switch store.view {
                 case .discover: DiscoverView()
+                case .docker: DockerView()
                 case .installed: InstalledView()
                 case .activity: ActivityView()
                 case .connection: ConnectionView()
@@ -420,7 +466,7 @@ struct RecipeCard: View {
                         .buttonStyle(.borderedProminent)
                 }
                 if recipe.git != nil {
-                    Button(recipe.bin != nil ? "git" : "Compilar") { store.install(recipe, variant: "git") }
+                    Button("Instalar desde Git") { store.install(recipe, variant: "git") }
                         .buttonStyle(.bordered)
                 }
             }
@@ -945,7 +991,7 @@ struct RecipeDetailView: View {
                     Button {
                         store.install(recipe, variant: "git")
                     } label: {
-                        Label("Compilar git", systemImage: "hammer")
+                        Label("Instalar desde Git", systemImage: "shippingbox")
                     }
                     .buttonStyle(.bordered)
                 }

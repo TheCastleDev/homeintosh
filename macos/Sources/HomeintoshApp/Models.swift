@@ -116,6 +116,11 @@ struct JobsResponse: Codable {
     let jobs: [Job]
 }
 
+struct DockerStatus: Codable {
+    let installed: Bool
+    let configured: Bool
+}
+
 struct ReposResponse: Codable {
     let repos: [RepoConfig]
 }

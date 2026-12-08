@@ -31,6 +31,7 @@ interface RecipeRecord {
   bin: { url: string } | null;
   git: { url: string; rev: string; commands: string } | null;
   app: { url: string } | null;
+  postinstall: string[];
 }
 
 type Architecture = "intel" | "apple-silicon";
@@ -79,6 +80,7 @@ interface PublishBody {
   git_url?: string;
   git_rev?: string;
   git_commands?: string;
+  postinstall?: string;
   app_url?: string;
   // Legacy fields accepted from older clients.
   bin_sha256?: string;
@@ -768,6 +770,7 @@ function rowToRecipe(row: Record<string, unknown>): RecipeRecord {
         }
       : null,
     app: appUrl ? { url: appUrl } : null,
+    postinstall: list(meta.postinstall),
   };
 }
 
@@ -967,6 +970,8 @@ async function publishRecipe(
       throw new Error("git recipes need at least one command");
     }
   }
+  const postinstall = (body.postinstall || "").split("\n").map((line) => line.trim()).filter(Boolean);
+  if (postinstall.length > 50) throw new Error("postinstall acepta hasta 50 comandos");
   const origin = env.PUBLIC_ORIGIN || url.origin;
   const name = (body.name || id).trim();
   const version = (body.version || "0.0.0").trim();
@@ -1051,6 +1056,11 @@ function buildMarkdown(body: PublishBody & { icon?: string }): string {
       for (const command of commands) lines.push(`    - ${command}`);
     }
   }
+  const postinstall = (body.postinstall || "").split("\n").map((line) => line.trim()).filter(Boolean);
+  if (postinstall.length) {
+    lines.push("postinstall:");
+    for (const command of postinstall) lines.push(`  - ${command}`);
+  }
   lines.push("---", "");
   lines.push(`# ${body.name}`, "");
   if (body.description) lines.push(body.description, "");
@@ -1113,6 +1123,7 @@ interface GithubDraft {
   git_url: string;
   git_rev: string;
   git_commands: string;
+  postinstall: string;
   app_url: string;
   release_assets: Array<{ name: string; url: string; size: number }>;
   warnings: string[];
@@ -1222,6 +1233,7 @@ async function importFromGithub(input: string, env: Env): Promise<GithubDraft> {
     str(meta.git_commands) ||
     str(meta.build) ||
     guessedBuild.command;
+  const postinstall = list(meta.postinstall).join("\n");
 
   if (!platformAsset) {
     warnings.push("no macOS archive in the latest release; fill the bin link by hand");
@@ -1245,6 +1257,7 @@ async function importFromGithub(input: string, env: Env): Promise<GithubDraft> {
     git_url: gitUrl,
     git_rev: str(meta.git_rev) || gitMap.rev || version,
     git_commands: gitCommands,
+    postinstall,
     app_url: appUrl,
     release_assets: assets,
     warnings,

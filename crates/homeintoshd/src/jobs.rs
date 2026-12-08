@@ -117,6 +117,7 @@ pub fn spawn_uninstall(state: &Arc<AppState>, id: &str, name: &str) -> Job {
         git: None,
         app: None,
         readme: String::new(),
+        postinstall: Vec::new(),
         source: None,
         raw: String::new(),
     };
@@ -183,6 +184,7 @@ pub fn spawn_refresh(state: &Arc<AppState>) -> Job {
         git: None,
         app: None,
         readme: String::new(),
+        postinstall: Vec::new(),
         source: None,
         raw: String::new(),
     };

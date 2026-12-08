@@ -3,6 +3,7 @@ import SwiftUI
 
 enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
     case discover
+    case docker
     case installed
     case activity
     case connection
@@ -12,6 +13,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .discover: return "Descubrir"
+        case .docker: return "Docker"
         case .installed: return "Instalados"
         case .activity: return "Actividad"
         case .connection: return "Conexión"
@@ -21,6 +23,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
     var symbol: String {
         switch self {
         case .discover: return "square.grid.2x2"
+        case .docker: return "shippingbox"
         case .installed: return "shippingbox"
         case .activity: return "waveform.path.ecg"
         case .connection: return "dot.radiowaves.left.and.right"
@@ -49,6 +52,7 @@ final class Store: ObservableObject {
     @Published var recipes: [Recipe] = []
     @Published var installed: [InstallRecord] = []
     @Published var jobs: [Job] = []
+    @Published var dockerStatus: DockerStatus?
     @Published var config: AppConfig?
 
     @Published var starting = true
@@ -136,11 +140,11 @@ final class Store: ObservableObject {
             self.recipes = recipes.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
             self.installed = installed.installed.sorted { $0.id < $1.id }
             self.jobs = jobs
+            clearStaleBusy()
             if let config { self.config = config }
             applyConfigToForm(config)
             daemonOnline = true
             lastUpdated = Date()
-            if !silent { clearStaleBusy() }
         } catch {
             if !silent {
                 show(error.localizedDescription, kind: .error)
@@ -211,6 +215,30 @@ final class Store: ObservableObject {
                 let job = try await client.refresh()
                 merge(job)
                 show("Sincronizando repositorios…", kind: .info)
+            } catch {
+                show(error.localizedDescription, kind: .error)
+            }
+        }
+    }
+
+    func refreshDocker() {
+        guard daemonOnline else {
+            show("Inicia el daemon local para comprobar Docker.", kind: .info)
+            return
+        }
+        Task {
+            do {
+                let status = try await client.dockerStatus()
+                dockerStatus = status
+                if !(status.installed && status.configured) {
+                    let recipe = recipes.first(where: { $0.id == "docker" || $0.name.localizedCaseInsensitiveCompare("Docker Desktop") == .orderedSame })
+                        ?? recipes.first(where: { $0.id.localizedCaseInsensitiveContains("docker") || $0.name.localizedCaseInsensitiveContains("docker") })
+                    if let recipe {
+                        selectedRecipe = recipe
+                    } else {
+                        show("No hay una receta de Docker en el catálogo todavía.", kind: .info)
+                    }
+                }
             } catch {
                 show(error.localizedDescription, kind: .error)
             }

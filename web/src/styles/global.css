@@ -57,6 +57,15 @@
 .recipe-card { border-radius: 17px; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
 .recipe-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
 .panel, .dialog { border-radius: 18px; }
+.docker-panel { display:flex; align-items:center; gap:18px; padding:22px; }
+.docker-mark { display:grid; place-items:center; width:52px; height:52px; flex:0 0 auto; border-radius:16px; background:#e8f4ff; font-size:28px; }
+.docker-copy { flex:1; }
+.docker-copy h2 { margin:0 0 5px; }
+.docker-copy p { margin:0; color:var(--muted); }
+@media (max-width:560px) {
+  .docker-panel { align-items:flex-start; flex-wrap:wrap; }
+  .docker-panel .btn { width:100%; }
+}
 button, input, select, textarea { accent-color: var(--accent); }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent-border); outline-offset: 2px; }
 @media (max-width: 760px) {

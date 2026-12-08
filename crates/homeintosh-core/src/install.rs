@@ -88,6 +88,23 @@ pub async fn install(
         other => bail!("unknown variant `{other}` (expected app, bin or git)"),
     };
 
+    for command in &recipe.postinstall {
+        progress(Progress::Stage(format!("postinstall: {command}")));
+        run_shell(
+            home,
+            &record.path,
+            command,
+            &[
+                ("PREFIX", path_str(&record.path)),
+                ("HOMEINTOSH_PREFIX", path_str(&record.path)),
+                ("HOMEINTOSH_ID", recipe.id.as_str()),
+            ],
+            progress.clone(),
+        )
+        .await
+        .with_context(|| format!("postinstall command failed: {command}"))?;
+    }
+
     let mut state = home.load_state()?;
     state.installed.insert(recipe.id.clone(), record.clone());
     home.save_state(&state)?;

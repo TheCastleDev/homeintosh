@@ -37,6 +37,10 @@ struct DaemonClient {
         return response.jobs
     }
 
+    func dockerStatus() async throws -> DockerStatus {
+        try await get("/api/docker")
+    }
+
     func config() async throws -> AppConfig {
         try await get("/api/config")
     }

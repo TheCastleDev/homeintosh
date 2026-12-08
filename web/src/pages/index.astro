@@ -36,6 +36,7 @@ import "../styles/global.css";
 
         <nav class="tabs" aria-label="Secciones">
           <button class="tab is-active" data-view="discover">Explorar</button>
+          <button class="tab" data-view="docker">Docker</button>
           <button class="tab" data-view="favorites">Favoritos</button>
           <button class="tab" data-view="activity">
             Actividad
@@ -90,7 +91,7 @@ import "../styles/global.css";
                 <span class="step-num">2</span>
                 <div>
                   <h3>Elige una receta</h3>
-                  <p>Instala el binario ya compilado o compila desde la fuente con git.</p>
+                  <p>Instala el binario disponible o crea el paquete Git desde su fuente.</p>
                 </div>
               </div>
               <div class="step">
@@ -122,7 +123,7 @@ import "../styles/global.css";
               <button class="filter is-active" data-filter="all" aria-pressed="true">Todo</button>
               <button class="filter" data-filter="app" aria-pressed="false">App</button>
               <button class="filter" data-filter="bin" aria-pressed="false">Binario</button>
-              <button class="filter" data-filter="git" aria-pressed="false">Compilar</button>
+              <button class="filter" data-filter="git" aria-pressed="false">Paquetes Git</button>
               <button class="filter" data-filter="installed" aria-pressed="false">Instaladas</button>
             </div>
             <span class="filter-note">Combina varios tipos</span>
@@ -138,6 +139,24 @@ import "../styles/global.css";
 
         <div class="grid" id="recipe-grid"></div>
         <div class="empty" id="discover-empty" hidden></div>
+      </section>
+
+      <section class="view" id="view-docker" hidden>
+        <div class="page-head">
+          <div>
+            <p class="eyebrow">Herramientas locales</p>
+            <h1>Docker en este Mac</h1>
+            <p class="lede">Comprueba Docker Desktop en este equipo. Homeintosh solo consulta el daemon local.</p>
+          </div>
+        </div>
+        <div class="panel docker-panel">
+          <div class="docker-mark" aria-hidden="true">🐳</div>
+          <div class="docker-copy">
+            <h2 id="docker-title">Docker todavía no se ha comprobado</h2>
+            <p id="docker-description">La comprobación se ejecuta en este Mac, a través de localhost.</p>
+          </div>
+          <button class="btn btn-primary" id="docker-action" type="button">Comprobar Docker</button>
+        </div>
       </section>
 
       <!-- Favoritos -->
@@ -162,7 +181,7 @@ import "../styles/global.css";
           <div>
             <p class="eyebrow">En vivo</p>
             <h1>Actividad</h1>
-            <p class="lede">Descargas, compilaciones y desinstalaciones que están ocurriendo ahora mismo.</p>
+            <p class="lede">Descargas, instalaciones de paquetes Git y desinstalaciones que están ocurriendo ahora mismo.</p>
           </div>
           <button class="btn btn-secondary" id="refresh-agents" type="button">Actualizar</button>
         </div>
@@ -292,7 +311,7 @@ import "../styles/global.css";
             </fieldset>
 
             <fieldset class="fieldset">
-              <legend>Compilar desde el código fuente</legend>
+              <legend>Paquete Git desde el código fuente</legend>
               <div class="form-grid">
                 <label class="field span-2">
                   <span>URL del repositorio</span>
@@ -311,6 +330,12 @@ import "../styles/global.css";
                 </p>
               </div>
             </fieldset>
+
+            <label class="field">
+              <span>Comandos postinstall (opcional, uno por línea)</span>
+              <textarea id="f-postinstall" rows="3" placeholder="./setup.sh"></textarea>
+              <small>Se ejecutan después de instalar el paquete, dentro de su carpeta.</small>
+            </label>
 
             <label class="field">
               <span>README</span>

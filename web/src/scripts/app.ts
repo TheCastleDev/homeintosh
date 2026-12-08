@@ -27,6 +27,7 @@ interface Recipe {
   bin: { url: string } | null;
   git: { url: string; rev: string; commands: string } | null;
   app: { url: string } | null;
+  postinstall: string[];
 }
 
 interface CommentRecord {
@@ -78,7 +79,7 @@ interface User {
   created_at: number;
 }
 
-type View = "discover" | "favorites" | "activity" | "publish";
+type View = "discover" | "docker" | "favorites" | "activity" | "publish";
 type Filter = "app" | "bin" | "git" | "installed";
 type Architecture = "intel" | "apple-silicon";
 type ToastKind = "info" | "success" | "error";
@@ -101,6 +102,7 @@ interface Draft {
   git_url: string;
   git_rev: string;
   git_commands: string;
+  postinstall: string;
   release_assets: Array<{ name: string; url: string; size: number }>;
   warnings: string[];
 }
@@ -120,6 +122,8 @@ const state = {
   recipes: [] as Recipe[],
   agents: [] as Agent[],
   localDaemonOnline: false,
+  dockerReady: null as boolean | null,
+  localSyncInFlight: false,
   activeAgentId: "local",
   jobs: new Map<string, Job>(),
   view: "discover" as View,
@@ -195,12 +199,14 @@ function relativeTime(seconds: number): string {
 }
 
 function stageLabel(stage: string): string {
+  if (stage.startsWith("building:")) return `Preparando paquete Git: ${stage.slice("building:".length).trim()}`;
+  if (stage.startsWith("postinstall:")) return `Postinstall: ${stage.slice("postinstall:".length).trim()}`;
   const labels: Record<string, string> = {
     queued: "En cola",
     starting: "Preparando",
     downloading: "Descargando",
     extracting: "Extrayendo",
-    building: "Compilando",
+    building: "Preparando paquete Git",
     installing: "Instalando",
     linking: "Enlazando binarios",
     installed: "Instalado",
@@ -502,6 +508,7 @@ function renderAll(): void {
   renderAccount();
   renderRecipes();
   renderJobs();
+  renderDockerStatus();
   renderAgents();
   renderMyRecipes();
   updateQueueCount();
@@ -643,7 +650,7 @@ function cardActions(
   }
   if (recipe.git) {
     parts.push(
-      `<button class="btn ${recipe.app || recipe.bin ? "btn-secondary" : "btn-primary"} btn-sm" type="button" data-action="install" data-variant="git" data-id="${escapeHtml(recipe.id)}">Compilar</button>`,
+      `<button class="btn ${recipe.app || recipe.bin ? "btn-secondary" : "btn-primary"} btn-sm" type="button" data-action="install" data-variant="git" data-id="${escapeHtml(recipe.id)}">Instalar paquete Git</button>`,
     );
   }
   return parts.join("");
@@ -751,6 +758,44 @@ function renderJobs(): void {
     .join("");
 }
 
+function renderDockerStatus(): void {
+  const ready = state.dockerReady;
+  el("docker-title").textContent = ready === null
+    ? "Docker todavía no se ha comprobado"
+    : ready ? "Docker está instalado y listo" : "Docker no está listo en este Mac";
+  el("docker-description").textContent = ready === null
+    ? "Comprueba la instalación local para ver si Docker Desktop está instalado y en ejecución."
+    : ready ? "El daemon Docker local responde correctamente."
+      : "Abre la receta de Docker para instalar Docker Desktop o ver cómo configurarlo.";
+  el<HTMLButtonElement>("docker-action").textContent = ready ? "Volver a comprobar" : "Abrir receta de Docker";
+}
+
+async function checkDocker(): Promise<void> {
+  if (!state.localDaemonOnline) {
+    toast("Abre Homeintosh en este Mac para comprobar Docker.", "info");
+    return;
+  }
+  const button = el<HTMLButtonElement>("docker-action");
+  button.disabled = true;
+  button.textContent = "Comprobando…";
+  try {
+    const result = await localApi<{ installed: boolean; configured: boolean }>("/api/docker");
+    state.dockerReady = result.installed && result.configured;
+    renderDockerStatus();
+    if (!state.dockerReady) {
+      const recipe = state.recipes.find((item) => item.id === "docker" || item.name.toLowerCase() === "docker desktop")
+        ?? state.recipes.find((item) => item.id.includes("docker") || item.name.toLowerCase().includes("docker"));
+      if (recipe) openRecipe(recipe.id);
+      else toast("No hay una receta de Docker en el catálogo todavía.", "info");
+    }
+  } catch (error) {
+    toast(error instanceof Error ? error.message : String(error), "error");
+  } finally {
+    button.disabled = false;
+    renderDockerStatus();
+  }
+}
+
 function renderAgents(): void {
   const list = el("agents-list");
   const empty = el("agents-empty");
@@ -853,6 +898,10 @@ function renderRecipeDialog(): void {
   if (!recipe) return;
   const body = el("recipe-body");
   const record = installedRecord(recipe.id);
+  const recipeJobs = [...state.jobs.values()]
+    .filter((job) => job.recipe_id === recipe.id)
+    .sort((left, right) => right.started_at - left.started_at);
+  const latestJob = recipeJobs[0] ?? null;
   const update = hasUpdate(recipe);
   const favorite = state.favorites.has(recipe.id);
   const agent = activeAgent();
@@ -883,7 +932,7 @@ function renderRecipeDialog(): void {
     }
     if (recipe.git) {
       actions.push(
-        `<button class="btn btn-secondary" type="button" data-action="install" data-variant="git" data-id="${escapeHtml(recipe.id)}">Compilar desde fuente</button>`,
+        `<button class="btn btn-secondary" type="button" data-action="install" data-variant="git" data-id="${escapeHtml(recipe.id)}">Instalar paquete Git</button>`,
       );
     }
   }
@@ -980,6 +1029,16 @@ function renderRecipeDialog(): void {
             : ""
         }
       </div>
+
+      ${latestJob ? `<section class="recipe-job" aria-label="Progreso de instalación">
+        <div class="row"><b>${escapeHtml(actionLabel(latestJob.action))} · ${escapeHtml(stageLabel(latestJob.stage))}</b><span>${latestJob.status === "done" ? "100%" : `${Math.round(latestJob.progress * 100)}%`}</span></div>
+        ${progressBar(latestJob.progress, latestJob.status)}
+        ${latestJob.message ? `<p class="muted">${escapeHtml(latestJob.message)}</p>` : ""}
+        <details class="job-log" ${latestJob.status === "queued" || latestJob.status === "running" ? "open" : ""}>
+          <summary>Ver logs del progreso (${(latestJob.log ?? []).length})</summary>
+          <pre>${escapeHtml((latestJob.log ?? []).join("\n") || "Esperando salida del proceso…")}</pre>
+        </details>
+      </section>` : ""}
 
       <div class="recipe-tabs">
         <button class="${state.dialogTab === "about" ? "is-active" : ""}" type="button" data-action="tab" data-tab="about">Acerca de</button>
@@ -1184,9 +1243,10 @@ async function loadRecipes(): Promise<void> {
 
 async function loadAgents(): Promise<void> {
   try {
-    const [status, installed] = await Promise.all([
+    const [status, installed, jobs] = await Promise.all([
       localApi<{ version: string; installed: number; cloud?: { connected: boolean } }>("/api/status"),
       localApi<{ installed: AgentInstalled[]; active: Job[] }>("/api/installed"),
+      localApi<{ jobs: Job[] }>("/api/jobs"),
     ]);
     state.agents = [{
       id: "local",
@@ -1201,12 +1261,39 @@ async function loadAgents(): Promise<void> {
     }];
     state.localDaemonOnline = true;
     state.activeAgentId = "local";
+    state.jobs.clear();
+    for (const job of jobs.jobs) state.jobs.set(job.id, job);
     for (const job of installed.active) state.jobs.set(job.id, job);
   } catch {
     state.agents = [];
+    state.jobs.clear();
     state.localDaemonOnline = false;
+    state.dockerReady = null;
     state.activeAgentId = "";
   }
+}
+
+function startLocalSync(): void {
+  const snapshot = () => JSON.stringify({
+    agents: state.agents,
+    online: state.localDaemonOnline,
+    jobs: [...state.jobs.values()].map((job) => [job.id, job.status, job.progress, job.stage, job.log.length, job.log[job.log.length - 1], job.message]),
+  });
+  window.setInterval(() => {
+    if (state.localSyncInFlight || document.visibilityState === "hidden") return;
+    state.localSyncInFlight = true;
+    const before = snapshot();
+    loadAgents()
+      .then(() => {
+        const after = snapshot();
+        if (before !== after) {
+          renderAll();
+          if (state.selectedId) renderRecipeDialog();
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => { state.localSyncInFlight = false; });
+  }, 1800);
 }
 
 async function loadSession(): Promise<void> {
@@ -1299,15 +1386,8 @@ function disconnectWS(): void {
 function handleLocalMessage(message: Record<string, unknown>): void {
   const type = String(message.type ?? "");
 
-  if (type === "agents" && Array.isArray(message.agents)) {
-    state.agents = message.agents as Agent[];
-    scheduleRender();
-    return;
-  }
-
   if (type === "installed" && Array.isArray(message.installed)) {
-    const agentId = String(message.agentId ?? "local");
-    const agent = state.agents.find((item) => item.id === agentId);
+    const agent = state.agents.find((item) => item.id === "local");
     if (agent) agent.installed = message.installed as AgentInstalled[];
     scheduleRender();
     return;
@@ -1316,6 +1396,7 @@ function handleLocalMessage(message: Record<string, unknown>): void {
   if (type === "job" && message.job && typeof message.job === "object") {
     const job = message.job as Job;
     state.jobs.set(job.id, job);
+    if (state.selectedId === job.recipe_id) renderRecipeDialog();
     if (job.status === "done" || job.status === "failed") {
       window.setTimeout(() => {
         loadAgents()
@@ -1358,6 +1439,7 @@ function setView(view: View): void {
   if (view === "activity" && state.user) {
     loadAgents().then(scheduleRender).catch(() => undefined);
   }
+  if (view === "docker") void checkDocker();
 }
 
 function bind(): void {
@@ -1384,6 +1466,7 @@ function bind(): void {
       "Conectar una Mac",
     );
   });
+  el("docker-action").addEventListener("click", () => void checkDocker());
 
   const search = el<HTMLInputElement>("search-input");
   search.addEventListener("input", () => {
@@ -1637,6 +1720,7 @@ function fillPublishForm(recipe: Recipe): void {
   el<HTMLInputElement>("f-git-url").value = recipe.git?.url ?? "";
   el<HTMLInputElement>("f-git-rev").value = recipe.git?.rev ?? "";
   el<HTMLTextAreaElement>("f-git-commands").value = recipe.git?.commands ?? "";
+  el<HTMLTextAreaElement>("f-postinstall").value = (recipe.postinstall ?? []).join("\n");
   el<HTMLTextAreaElement>("f-readme").value = recipe.readme;
   state.importGithub = recipe.github ?? "";
   setIcon("");
@@ -1707,6 +1791,7 @@ async function importRecipe(): Promise<void> {
     el<HTMLInputElement>("f-git-url").value = draft.git_url;
     el<HTMLInputElement>("f-git-rev").value = draft.git_rev;
     el<HTMLTextAreaElement>("f-git-commands").value = draft.git_commands;
+    el<HTMLTextAreaElement>("f-postinstall").value = draft.postinstall;
     el<HTMLTextAreaElement>("f-readme").value = draft.readme;
     state.importGithub = draft.github_url;
     if (draft.icon_data_url) {
@@ -1770,6 +1855,7 @@ async function submitPublish(event: Event): Promise<void> {
     git_url: gitUrl || undefined,
     git_rev: valueOf("f-git-rev") || undefined,
     git_commands: gitCommands || undefined,
+    postinstall: valueOf("f-postinstall") || undefined,
   };
 
   submit.disabled = true;
@@ -1814,6 +1900,7 @@ async function boot(): Promise<void> {
   await loadAgents();
   connectWS();
   renderAll();
+  startLocalSync();
   state.bootDone = true;
 }
 

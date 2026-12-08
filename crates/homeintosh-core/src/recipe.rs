@@ -22,6 +22,9 @@ pub struct Recipe {
     pub app: Option<AppVariant>,
     #[serde(default)]
     pub readme: String,
+    /// Ordered shell commands to run after the selected variant is installed.
+    #[serde(default)]
+    pub postinstall: Vec<String>,
     /// Repository the recipe was found in (filled by the repository loader).
     pub source: Option<String>,
     /// Original markdown, useful to hand a recipe to another machine.
@@ -142,6 +145,7 @@ pub fn parse_recipe(markdown: &str) -> Result<Recipe> {
         git,
         app,
         readme: body.trim().to_string(),
+        postinstall: list_field(&meta, &["postinstall", "post_install"]),
         source: None,
         raw: markdown,
     })
