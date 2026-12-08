@@ -119,6 +119,7 @@ const state = {
   favorites: new Set<string>(),
   recipes: [] as Recipe[],
   agents: [] as Agent[],
+  localDaemonOnline: false,
   activeAgentId: "local",
   jobs: new Map<string, Job>(),
   view: "discover" as View,
@@ -497,7 +498,7 @@ function scheduleRender(): void {
 
 function renderAll(): void {
   renderStats();
-  renderAgentPicker();
+  renderLocalDeviceStatus();
   renderAccount();
   renderRecipes();
   renderJobs();
@@ -508,10 +509,8 @@ function renderAll(): void {
 
 function renderStats(): void {
   const installs = state.recipes.reduce((sum, recipe) => sum + (recipe.installs || 0), 0);
-  const online = state.agents.filter((agent) => agent.online).length;
   el("stat-recipes").textContent = String(state.recipes.length);
   el("stat-installs").textContent = String(installs);
-  el("stat-agents").textContent = String(online);
 }
 
 function renderAccount(): void {
@@ -532,22 +531,16 @@ function renderAccount(): void {
   }
 }
 
-function renderAgentPicker(): void {
-  const picker = el("agent-picker");
-  const empty = el("agent-empty");
+function renderLocalDeviceStatus(): void {
+  const status = el("local-device-status");
   const dot = el("agent-dot");
-
-  if (!state.agents.length) {
-    picker.hidden = true;
-    empty.hidden = false;
-    return;
-  }
-
-  const agent = state.agents[0];
-  picker.hidden = false;
-  empty.hidden = true;
-  el("agent-label").textContent = agent.name;
-  dot.className = `agent-dot${agent?.online ? "" : " offline"}`;
+  const online = state.localDaemonOnline;
+  status.classList.toggle("is-online", online);
+  status.classList.toggle("is-offline", !online);
+  el("agent-label").textContent = online
+    ? "Homeintosh abierto en este Mac"
+    : "Homeintosh no está abierto en este Mac";
+  dot.className = `agent-dot${online ? "" : " offline"}`;
 }
 
 function updateQueueCount(): void {
@@ -1206,10 +1199,12 @@ async function loadAgents(): Promise<void> {
       last_seen: Date.now() / 1000,
       online: true,
     }];
+    state.localDaemonOnline = true;
     state.activeAgentId = "local";
     for (const job of installed.active) state.jobs.set(job.id, job);
   } catch {
     state.agents = [];
+    state.localDaemonOnline = false;
     state.activeAgentId = "";
   }
 }
@@ -1381,7 +1376,8 @@ function bind(): void {
     if (target.dataset.action === "logout") logout();
   });
 
-  el("agent-empty").addEventListener("click", () => {
+  el("local-device-status").addEventListener("click", () => {
+    if (state.localDaemonOnline) return;
     toast(
       "Abre Homeintosh en este Mac. La página se conecta automáticamente al daemon local.",
       "info",

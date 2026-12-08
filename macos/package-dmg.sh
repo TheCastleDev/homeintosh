@@ -15,6 +15,7 @@ swift "$SCRIPT_DIR/dmg-background.swift" "$BACKGROUND"
 
 create-dmg \
   --volname "Homeintosh" \
+  --volicon "$PROJECT_ROOT/macos/Resources/AppIcon.icns" \
   --background "$BACKGROUND" \
   --window-pos 240 80 \
   --window-size 640 640 \

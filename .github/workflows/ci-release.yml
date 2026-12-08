@@ -36,6 +36,9 @@ jobs:
       - name: Build daemon
         run: cargo build --release
 
+      - name: Generate app and DMG icon
+        run: ./macos/generate-app-icon.sh
+
       - name: Build native macOS app
         run: ./macos/build-app.sh
 

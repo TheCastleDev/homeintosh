@@ -283,54 +283,30 @@ code {
   gap: 10px;
 }
 
-.agent-picker {
+.local-device-status {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   height: 34px;
   padding: 0 8px 0 11px;
   border-radius: 9px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
-}
-
-.agent-picker select {
-  appearance: none;
-  -webkit-appearance: none;
-  border: 0;
-  background: transparent;
-  font-size: 13px;
-  font-weight: 550;
+  cursor: default;
   color: var(--text);
-  padding: 0 18px 0 0;
-  max-width: 170px;
-  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
-    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position: calc(100% - 5px) 50%, calc(100% - 1px) 50%;
-  background-size: 4px 4px, 4px 4px;
-  background-repeat: no-repeat;
-}
-
-.agent-picker select:focus {
-  outline: none;
-}
-
-.agent-empty {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 9px;
-  border: 1px dashed var(--border-strong);
-  background: transparent;
-  color: var(--muted);
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: 550;
 }
 
-.agent-empty:hover {
+.local-device-status.is-offline {
+  color: var(--muted);
+  border-style: dashed;
+  background: transparent;
+  cursor: pointer;
+}
+
+.local-device-status.is-offline:hover {
   color: var(--text);
   border-color: var(--accent);
 }
@@ -1990,11 +1966,6 @@ main {
     font-size: 12.5px;
   }
 
-  .agent-picker,
-  .agent-empty {
-    display: none !important;
-  }
-
   .account .who b {
     display: none;
   }
@@ -2029,6 +2000,16 @@ main {
 }
 
 @media (max-width: 560px) {
+  .local-device-status {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  #agent-label {
+    display: none;
+  }
+
   .tab[data-view="favorites"] {
     display: none;
   }

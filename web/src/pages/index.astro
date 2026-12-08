@@ -45,13 +45,9 @@ import "../styles/global.css";
         </nav>
 
         <div class="header-right">
-          <div class="agent-picker" id="agent-picker" hidden>
+          <button class="local-device-status is-offline" id="local-device-status" type="button" aria-live="polite">
             <span class="agent-dot" id="agent-dot"></span>
-            <span id="agent-label">Este Mac</span>
-          </div>
-          <button class="agent-empty" id="agent-empty" type="button">
-            <span class="agent-dot offline"></span>
-            Homeintosh no está abierto en este Mac
+            <span id="agent-label">Homeintosh no está abierto en este Mac</span>
           </button>
           <div class="account" id="account"></div>
         </div>
@@ -72,7 +68,6 @@ import "../styles/global.css";
             <div class="intro-stats" id="intro-stats">
               <div><strong id="stat-recipes">—</strong><span>recetas</span></div>
               <div><strong id="stat-installs">—</strong><span>instalaciones</span></div>
-              <div><strong id="stat-agents">—</strong><span>Mac local</span></div>
             </div>
             <div class="intro-actions">
               <a class="btn btn-primary btn-download" href="https://github.com/TheCastleDev/homeintosh/releases/latest/download/Homeintosh-macos-intel.dmg">
