@@ -9,6 +9,8 @@ pub struct Recipe {
     pub id: String,
     pub name: String,
     pub version: String,
+    #[serde(default)]
+    pub forge: Option<String>,
     pub creator: String,
     #[serde(default)]
     pub description: String,
@@ -53,6 +55,8 @@ pub struct GitVariant {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppVariant {
     pub url: String,
+    #[serde(default)]
+    pub bundle: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -135,6 +139,7 @@ pub fn parse_recipe(markdown: &str) -> Result<Recipe> {
         id,
         name: name.unwrap_or_else(|| "unknown".into()),
         version: str_field(&meta, &["version", "tag", "rev"]).unwrap_or_else(|| "0.0.0".into()),
+        forge: str_field(&meta, &["forge", "repository", "github", "gitlab", "codeberg"]),
         creator: str_field(&meta, &["creator", "author", "maintainer"]).unwrap_or_default(),
         description,
         homepage: str_field(&meta, &["homepage", "home", "website"]),
@@ -171,15 +176,18 @@ fn parse_bin(meta: &BTreeMap<String, YamlValue>) -> Result<Option<BinVariant>> {
 
 fn parse_app(meta: &BTreeMap<String, YamlValue>) -> Result<Option<AppVariant>> {
     if let Some(url) = scalar_url(meta, "app") {
-        return Ok(Some(AppVariant { url }));
+        return Ok(Some(AppVariant { url, bundle: None }));
     }
     if let Some(map) = map_field(meta, "app") {
         if let Some(url) = map.get("url").map(|url| url.trim()).filter(|url| !url.is_empty()) {
-            return Ok(Some(AppVariant { url: url.to_string() }));
+            return Ok(Some(AppVariant {
+                url: url.to_string(),
+                bundle: map.get("bundle").or_else(|| map.get("name")).cloned(),
+            }));
         }
     }
     if let Some(url) = str_field(meta, &["app_url", "dmg_url", "download_app"]) {
-        return Ok(Some(AppVariant { url }));
+        return Ok(Some(AppVariant { url, bundle: None }));
     }
     Ok(None)
 }

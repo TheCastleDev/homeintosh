@@ -217,7 +217,7 @@ import "../styles/global.css";
             <p class="eyebrow">Para la comunidad</p>
             <h1 id="publish-title">Publicar una receta</h1>
             <p class="lede">
-              Importa un repositorio de GitHub o rellena los datos a mano. Necesitas una cuenta.
+              Importa un repositorio de GitHub, GitLab o Codeberg, o rellena los datos a mano. Necesitas una cuenta.
             </p>
           </div>
           <button class="btn btn-secondary" id="publish-reset" type="button">Empezar de cero</button>
@@ -227,8 +227,8 @@ import "../styles/global.css";
           <form class="panel form" id="publish-form" autocomplete="off">
             <div class="form-row import-row">
               <label class="field grow">
-                <span>Importar desde GitHub</span>
-                <input id="import-url" type="url" placeholder="https://github.com/usuario/repositorio" />
+                <span>Importar desde un servicio Git</span>
+                <input id="import-url" type="url" placeholder="https://gitlab.com/grupo/proyecto" />
               </label>
               <button class="btn btn-secondary" id="import-btn" type="button">Importar</button>
             </div>
@@ -263,6 +263,11 @@ import "../styles/global.css";
                 <span>Licencia</span>
                 <input id="f-license" name="license" placeholder="La declarada por el software original" />
                 <small class="hint">Usa la licencia del proyecto enlazado. Para software propio, 0BSD es una opción muy permisiva.</small>
+              </label>
+              <label class="field span-2">
+                <span>Repositorio de releases (GitHub, GitLab o Codeberg)</span>
+                <input id="f-forge-url" type="url" placeholder="https://github.com/usuario/proyecto" />
+                <small class="hint">Permite usar $release.version y $release.asset en la versión y los enlaces.</small>
               </label>
               <label class="field span-2">
                 <span>Etiquetas</span>
@@ -303,6 +308,10 @@ import "../styles/global.css";
                 <label class="field span-2">
                   <span>Enlace de descarga (.dmg, .zip o .tar.gz)</span>
                   <input id="f-app-url" type="url" placeholder="https://.../MiApp.dmg" />
+                </label>
+                <label class="field span-2">
+                  <span>Nombre de la app dentro del DMG/archivo (si hay varias)</span>
+                  <input id="f-app-bundle" placeholder="MiApp.app" />
                 </label>
                 <p class="hint span-2">
                   El <code>.app</code> que contenga el archivo se moverá a <code>/Applications</code>.

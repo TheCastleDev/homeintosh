@@ -1,5 +1,13 @@
 import SwiftUI
 
+private func versionsDiffer(_ latest: String, _ installed: String) -> Bool {
+    let normalize: (String) -> String = { value in
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.hasPrefix("v") || trimmed.hasPrefix("V") ? String(trimmed.dropFirst()) : trimmed
+    }
+    return normalize(latest) != normalize(installed)
+}
+
 struct ContentView: View {
     @EnvironmentObject private var store: Store
 
@@ -452,7 +460,7 @@ struct RecipeCard: View {
             }
         } else if let record {
             HStack(spacing: 6) {
-                if recipe.version != record.version {
+                if versionsDiffer(recipe.version, record.version) {
                     Button("Actualizar") { store.update(record) }
                         .buttonStyle(.borderedProminent)
                 }
@@ -524,7 +532,7 @@ struct InstalledRow: View {
     private var recipe: Recipe? { store.recipes.first { $0.id == record.id } }
     private var updateAvailable: Bool {
         guard let recipe else { return false }
-        return !recipe.version.isEmpty && recipe.version != record.version
+        return !recipe.version.isEmpty && versionsDiffer(recipe.version, record.version)
     }
 
     var body: some View {
@@ -964,7 +972,7 @@ struct RecipeDetailView: View {
     private var actions: some View {
         HStack(spacing: 8) {
             if let record {
-                if recipe.version != record.version {
+                if versionsDiffer(recipe.version, record.version) {
                     Button {
                         store.update(record)
                     } label: {

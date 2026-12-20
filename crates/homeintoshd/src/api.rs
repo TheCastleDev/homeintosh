@@ -212,11 +212,24 @@ async fn docker_status() -> Json<Value> {
 
 async fn recipes(State(state): State<Arc<AppState>>) -> Json<Value> {
     let recipes = state.recipes.read().await.clone();
+    let recipes = futures_util::future::join_all(recipes.into_iter().map(|mut recipe| async move {
+        if let Err(error) = homeintosh_core::forge::resolve_version(&mut recipe).await {
+            tracing::debug!("could not resolve latest release for {}: {error:#}", recipe.id);
+        }
+        recipe
+    })).await;
     Json(json!({ "recipes": recipes }))
 }
 
 async fn installed(State(state): State<Arc<AppState>>) -> Result<Json<Value>, ApiError> {
-    let installed = state.home.load_state()?.installed.into_values().collect::<Vec<_>>();
+    let mut installed = state.home.load_state()?.installed.into_values().collect::<Vec<_>>();
+    for record in &mut installed {
+        if record.variant == "app" {
+            if let Some(version) = installed_app_version(&record.path) {
+                record.version = version;
+            }
+        }
+    }
     let jobs = state.job_snapshots().await;
     let active: Vec<_> = jobs
         .into_iter()
@@ -227,6 +240,24 @@ async fn installed(State(state): State<Arc<AppState>>) -> Result<Json<Value>, Ap
         "active": active,
         "bin": state.home.bin_dir(),
     })))
+}
+
+fn installed_app_version(path: &std::path::Path) -> Option<String> {
+    let plist = path.join("Contents/Info.plist");
+    ["CFBundleShortVersionString", "CFBundleVersion"]
+        .into_iter()
+        .find_map(|key| {
+            let output = std::process::Command::new("/usr/bin/plutil")
+                .args(["-extract", key, "raw", "-o", "-"])
+                .arg(&plist)
+                .output()
+                .ok()?;
+            output
+                .status
+                .success()
+                .then(|| String::from_utf8_lossy(&output.stdout).trim().to_string())
+                .filter(|version| !version.is_empty())
+        })
 }
 
 async fn list_jobs(State(state): State<Arc<AppState>>) -> Json<Value> {

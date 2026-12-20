@@ -30,8 +30,9 @@ interface RecipeRecord {
   comment_count: number;
   bin: { url: string } | null;
   git: { url: string; rev: string; commands: string } | null;
-  app: { url: string } | null;
+  app: { url: string; bundle?: string } | null;
   postinstall: string[];
+  forge: string | null;
 }
 
 type Architecture = "intel" | "apple-silicon";
@@ -82,12 +83,22 @@ interface PublishBody {
   git_commands?: string;
   postinstall?: string;
   app_url?: string;
+  app_bundle?: string;
+  forge_url?: string;
   // Legacy fields accepted from older clients.
   bin_sha256?: string;
   bin_binary?: string;
   git_build?: string;
   git_binary?: string;
 }
+
+interface ForgeReleaseInfo {
+  version: string;
+  page: string;
+  assets: Array<{ name: string; url: string }>;
+}
+
+const forgeReleaseCache = new Map<string, { expiresAt: number; release: ForgeReleaseInfo }>();
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const PUBLIC_HEADERS = {
@@ -195,7 +206,7 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
       {
         name: "homeintosh",
         updated_at: now(),
-        recipes: recipes.map((recipe) => ({ id: recipe.id, md: recipe.md })),
+        recipes: recipes.map((recipe) => ({ id: recipe.id, md: recipe.md, version: recipe.version })),
       },
       200,
       PUBLIC_HEADERS,
@@ -219,8 +230,8 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
     const user = await sessionUser(request, env, url);
     if (!user) return unauthorized();
     const body = (await request.json()) as { url?: string };
-    if (!body.url) return json({ error: "missing GitHub url" }, 400);
-    const draft = await importFromGithub(body.url, env);
+    if (!body.url) return json({ error: "missing Git repository url" }, 400);
+    const draft = await importFromGitForge(body.url, env);
     return json({ draft });
   }
 
@@ -494,18 +505,18 @@ export class Registry extends DurableObject<Env> {
     const rows = this.ctx.storage.sql
       .exec(`${RECIPE_SELECT} ORDER BY r.name COLLATE NOCASE ASC`)
       .toArray();
-    return rows.map((row) => rowToRecipe(row));
+    return Promise.all(rows.map((row) => resolveReleaseRecipe(rowToRecipe(row))));
   }
 
   async get(id: string): Promise<RecipeRecord | null> {
     const rows = this.ctx.storage.sql.exec(`${RECIPE_SELECT} WHERE r.id = ?`, id).toArray();
-    return rows.length ? rowToRecipe(rows[0]) : null;
+    return rows.length ? resolveReleaseRecipe(rowToRecipe(rows[0])) : null;
   }
 
   async put(
     record: Omit<
       RecipeRecord,
-      "has_icon" | "installs" | "updated_at" | "bin" | "git" | "app" | "owner_handle" | "favorite_count" | "comment_count"
+      "has_icon" | "installs" | "updated_at" | "bin" | "git" | "app" | "postinstall" | "forge" | "owner_handle" | "favorite_count" | "comment_count"
     >,
   ): Promise<void> {
     this.ctx.storage.sql.exec(
@@ -740,6 +751,7 @@ function rowToRecipe(row: Record<string, unknown>): RecipeRecord {
   const binUrl = str(meta.bin) || str(meta.bin_url) || binMap.url || "";
   const gitUrl = str(meta.git_url) || gitMap.url || "";
   const appUrl = str(meta.app) || str(meta.app_url) || appMap.url || "";
+  const forgeUrl = str(meta.forge) || str(meta.repository) || str(meta.github) || str(meta.gitlab) || str(meta.codeberg);
   return {
     id: row.id as string,
     name: row.name as string,
@@ -769,9 +781,97 @@ function rowToRecipe(row: Record<string, unknown>): RecipeRecord {
             gitMap.commands || gitMap.build || str(meta.git_commands) || str(meta.build) || "",
         }
       : null,
-    app: appUrl ? { url: appUrl } : null,
+    app: appUrl ? { url: appUrl, bundle: appMap.bundle || appMap.name || "" } : null,
     postinstall: list(meta.postinstall),
+    forge: forgeUrl || null,
   };
+}
+
+async function resolveReleaseRecipe(recipe: RecipeRecord): Promise<RecipeRecord> {
+  const templates = [recipe.version, recipe.bin?.url, recipe.git?.url, recipe.git?.rev, recipe.git?.commands, recipe.app?.url]
+    .filter((value): value is string => Boolean(value));
+  if (!templates.some((value) => value.includes("$release."))) return recipe;
+  if (!recipe.forge) return recipe;
+  try {
+    const release = await latestForgeRelease(recipe.forge);
+    recipe.version = expandReleaseVariables(recipe.version, release);
+  } catch (error) {
+    console.warn("release variables could not be resolved", recipe.id, error);
+  }
+  return recipe;
+}
+
+async function latestForgeRelease(repository: string): Promise<ForgeReleaseInfo> {
+  const clean = repository.trim().replace(/\.git\/?$/, "").replace(/\/$/, "");
+  const match = clean.match(/^https?:\/\/([^/]+)\/(.+)$/i);
+  if (!match) throw new Error("forge URL needs a public repository URL");
+  const host = match[1].toLowerCase();
+  const project = match[2].replace(/\/$/, "");
+  const provider = host === "github.com" ? "github" : host === "gitlab.com" ? "gitlab" : host === "codeberg.org" ? "codeberg" : "";
+  if (!provider || project.split("/").length < 2) throw new Error("use a GitHub, GitLab or Codeberg repository");
+  const cacheKey = `${provider}:${project}`;
+  const cached = forgeReleaseCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.release;
+
+  const encodedProject = project.split("/").map(encodeURIComponent).join("%2F");
+  const apiUrl = provider === "github"
+    ? `https://api.github.com/repos/${project}/releases/latest`
+    : provider === "gitlab"
+      ? `https://gitlab.com/api/v4/projects/${encodedProject}/releases/permalink/latest`
+      : `https://codeberg.org/api/v1/repos/${project}/releases/latest`;
+  const response = await fetch(apiUrl, {
+    headers: { accept: "application/json", "user-agent": "homeintosh-catalog" },
+    cf: { cacheTtl: 900, cacheEverything: true },
+  });
+  if (!response.ok) throw new Error(`release lookup returned HTTP ${response.status}`);
+  const data = await response.json() as Record<string, unknown>;
+  const version = String(data.tag_name ?? data.tag ?? "");
+  if (!version) throw new Error("repository has no published release");
+  const defaultPage = provider === "gitlab"
+    ? `${clean}/-/releases/tag/${encodeURIComponent(version)}`
+    : `${clean}/releases/tag/${encodeURIComponent(version)}`;
+  const page = String(data.html_url ?? defaultPage);
+  const rawAssets = provider === "gitlab"
+    ? ((data.assets as { links?: unknown[] } | undefined)?.links ?? [])
+    : ((data.assets as unknown[] | undefined) ?? []);
+  const assets = rawAssets.flatMap((raw) => {
+    if (!raw || typeof raw !== "object") return [];
+    const asset = raw as Record<string, unknown>;
+    const name = String(asset.name ?? asset.link_name ?? "");
+    const url = String(asset.browser_download_url ?? asset.direct_asset_url ?? asset.url ?? "");
+    return name && /^https?:\/\//i.test(url) ? [{ name, url }] : [];
+  });
+  const release = { version, page, assets };
+  forgeReleaseCache.set(cacheKey, { expiresAt: Date.now() + 900_000, release });
+  return release;
+}
+
+function expandReleaseVariables(value: string, release: ForgeReleaseInfo): string {
+  let output = value
+    .replaceAll("$release.version", release.version)
+    .replaceAll("$release.tag", release.version)
+    .replaceAll("$release.page", release.page)
+    .replaceAll("$release.url", release.page);
+  output = output.replace(/\$release\.asset\[([^\]]+)\]/g, (_token, selector: string) => {
+    return selectForgeAsset(release.assets, selector);
+  });
+  if (output.includes("$release.asset") || output.includes("$release.download")) {
+    const asset = selectForgeAsset(release.assets, "");
+    output = output.replaceAll("$release.download", asset).replaceAll("$release.asset", asset);
+  }
+  return output;
+}
+
+function selectForgeAsset(assets: ForgeReleaseInfo["assets"], selector: string): string {
+  const needle = selector.toLowerCase();
+  const candidates = assets.filter((asset) => !needle || asset.name.toLowerCase().includes(needle));
+  const compatible = candidates.filter((asset) => !/arm64|aarch64|apple-silicon|armv/i.test(asset.name));
+  if (candidates.length && !compatible.length) throw new Error("release only has Apple Silicon assets; Intel support is required");
+  const intel = compatible.find((asset) => /intel|x86_64|amd64|x64/i.test(asset.name));
+  const mac = compatible.find((asset) => /mac|darwin|osx/i.test(asset.name));
+  const chosen = intel ?? mac ?? compatible[0];
+  if (!chosen) throw new Error(`release has no asset matching "${selector}"`);
+  return chosen.url;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1030,6 +1130,7 @@ function buildMarkdown(body: PublishBody & { icon?: string }): string {
   lines.push(`id: ${body.id}`);
   lines.push(`name: ${singleLine(body.name)}`);
   lines.push(`version: ${singleLine(body.version)}`);
+  if (body.forge_url) lines.push(`forge: ${body.forge_url.trim()}`);
   if (body.creator) lines.push(`creator: ${singleLine(body.creator)}`);
   if (body.description) lines.push(`description: ${singleLine(body.description)}`);
   if (body.homepage) lines.push(`homepage: ${body.homepage.trim()}`);
@@ -1041,7 +1142,13 @@ function buildMarkdown(body: PublishBody & { icon?: string }): string {
     lines.push(`bin: ${body.bin_url.trim()}`);
   }
   if (body.app_url) {
-    lines.push(`app: ${body.app_url.trim()}`);
+    if (body.app_bundle) {
+      lines.push("app:");
+      lines.push(`  url: ${body.app_url.trim()}`);
+      lines.push(`  bundle: ${singleLine(body.app_bundle)}`);
+    } else {
+      lines.push(`app: ${body.app_url.trim()}`);
+    }
   }
   if (body.git_url) {
     lines.push("git:");
@@ -1125,6 +1232,8 @@ interface GithubDraft {
   git_commands: string;
   postinstall: string;
   app_url: string;
+  app_bundle: string;
+  forge_url: string;
   release_assets: Array<{ name: string; url: string; size: number }>;
   warnings: string[];
 }
@@ -1183,10 +1292,7 @@ async function importFromGithub(input: string, env: Env): Promise<GithubDraft> {
   }
   if (!iconData) warnings.push("no icon.png at the repository root");
 
-  const version =
-    str(meta.version) ||
-    (release?.tag_name ? String(release.tag_name).replace(/^v/, "") : "") ||
-    "HEAD";
+  const version = str(meta.version) || (release?.tag_name ? "$release.version" : "HEAD");
   const id = slug(str(meta.id) || str(meta.name) || info.name);
   const name = str(meta.name) || info.name;
   const creator = str(meta.creator) || str(meta.author) || info.owner?.login || owner;
@@ -1218,13 +1324,13 @@ async function importFromGithub(input: string, env: Env): Promise<GithubDraft> {
     str(meta.bin) ||
     str(meta.bin_url) ||
     binFromMeta.url ||
-    platformAsset?.url ||
+    (platformAsset ? `$release.asset[${assetSuffix(platformAsset.name)}]` : "") ||
     "";
   const appUrl =
     str(meta.app) ||
     str(meta.app_url) ||
     appFromMeta.url ||
-    appAsset?.url ||
+    (appAsset ? `$release.asset[${assetSuffix(appAsset.name)}]` : "") ||
     "";
   const gitUrl = str(meta.git_url) || gitMap.url || info.clone_url;
   const gitCommands =
@@ -1251,6 +1357,7 @@ async function importFromGithub(input: string, env: Env): Promise<GithubDraft> {
     tags,
     architectures,
     github_url: info.html_url,
+    forge_url: info.html_url,
     readme: body.trim(),
     icon_data_url: iconData,
     bin_url: binUrl,
@@ -1259,9 +1366,93 @@ async function importFromGithub(input: string, env: Env): Promise<GithubDraft> {
     git_commands: gitCommands,
     postinstall,
     app_url: appUrl,
+    app_bundle: str(appFromMeta.bundle) || str(appFromMeta.name),
     release_assets: assets,
     warnings,
   };
+}
+
+async function importFromGitForge(input: string, env: Env): Promise<GithubDraft> {
+  const cleaned = input.trim().replace(/\.git\/?$/, "").replace(/\/$/, "");
+  const match = cleaned.match(/^https?:\/\/([^/]+)\/(.+)$/i);
+  if (!match) throw new Error("Pega el enlace de un repositorio público de GitHub, GitLab o Codeberg.");
+  const host = match[1].toLowerCase();
+  const project = match[2].replace(/\/$/, "");
+  if (host === "github.com") return importFromGithub(cleaned, env);
+  if (host !== "gitlab.com" && host !== "codeberg.org") {
+    throw new Error("Por ahora se admiten GitHub, GitLab y Codeberg.");
+  }
+  if (project.split("/").length < 2) throw new Error("El enlace debe incluir grupo/usuario y proyecto.");
+
+  const provider = host === "gitlab.com" ? "gitlab" : "codeberg";
+  const encoded = project.split("/").map(encodeURIComponent).join("%2F");
+  const apiUrl = provider === "gitlab"
+    ? `https://gitlab.com/api/v4/projects/${encoded}`
+    : `https://codeberg.org/api/v1/repos/${project}`;
+  const response = await fetch(apiUrl, { headers: { accept: "application/json", "user-agent": "homeintosh-hub" } });
+  if (!response.ok) throw new Error(`${provider === "gitlab" ? "GitLab" : "Codeberg"} returned ${response.status}`);
+  const info = await response.json() as Record<string, unknown>;
+  const htmlUrl = String(info.web_url ?? info.html_url ?? cleaned);
+  const defaultBranch = String(info.default_branch ?? "main");
+  const cloneUrl = String(info.http_url_to_repo ?? info.clone_url ?? `${cleaned}.git`);
+  const nameFromInfo = String(info.name ?? project.split("/").at(-1) ?? "Software");
+  const repoDescription = String(info.description ?? "");
+  const creatorObject = (info.owner ?? info.namespace ?? {}) as Record<string, unknown>;
+  const creatorFromInfo = String(creatorObject.login ?? creatorObject.name ?? creatorObject.full_path ?? project.split("/")[0]);
+  const readmeUrl = provider === "gitlab"
+    ? `https://gitlab.com/${project}/-/raw/${encodeURIComponent(defaultBranch)}/README.md`
+    : `https://codeberg.org/${project}/raw/branch/${encodeURIComponent(defaultBranch)}/README.md`;
+  const readmeResponse = await fetch(readmeUrl, { headers: { "user-agent": "homeintosh-hub" } }).catch(() => null);
+  const readme = readmeResponse?.ok ? await readmeResponse.text() : "";
+  const frontmatter = parseFrontmatter(readme);
+  const meta = frontmatter.meta;
+  const body = frontmatter.body || readme;
+  const warnings: string[] = [];
+  let release: ForgeReleaseInfo | null = null;
+  try { release = await latestForgeRelease(cleaned); } catch { warnings.push("El proyecto todavía no publica una release accesible."); }
+  const assets = release?.assets.map((asset) => ({ name: asset.name, url: asset.url, size: 0 })) ?? [];
+  const platformAsset = pickAsset(assets);
+  const appAsset = pickAppAsset(assets);
+  const appMap = map(meta.app);
+  const gitMap = map(meta.git);
+  const architectures: Architecture[] = ["intel"];
+  if (list(meta.architectures).includes("apple-silicon") || assets.some((asset) => /arm64|aarch64|apple[-_ ]?silicon/i.test(asset.name))) {
+    architectures.push("apple-silicon");
+  }
+  const binUrl = str(meta.bin) || str(meta.bin_url) || map(meta.bin).url || (platformAsset ? `$release.asset[${assetSuffix(platformAsset.name)}]` : "");
+  const appUrl = str(meta.app) || str(meta.app_url) || appMap.url || (appAsset ? `$release.asset[${assetSuffix(appAsset.name)}]` : "");
+  if (!binUrl && !appUrl) warnings.push("Añade el enlace binario o de la app; puedes elegir un asset con $release.asset[.zip] o $release.asset[.dmg].");
+  const id = slug(str(meta.id) || str(meta.name) || nameFromInfo);
+  return {
+    id,
+    name: str(meta.name) || nameFromInfo,
+    version: str(meta.version) || (release ? "$release.version" : "HEAD"),
+    creator: str(meta.creator) || str(meta.author) || creatorFromInfo,
+    description: str(meta.description) || repoDescription || firstParagraph(body),
+    homepage: str(meta.homepage) || htmlUrl,
+    license: str(meta.license) || "",
+    tags: list(meta.tags),
+    architectures,
+    github_url: htmlUrl,
+    forge_url: cleaned,
+    readme: body.trim(),
+    icon_data_url: "",
+    bin_url: binUrl,
+    git_url: str(meta.git_url) || gitMap.url || cloneUrl,
+    git_rev: str(meta.git_rev) || gitMap.rev || (release ? "$release.version" : defaultBranch),
+    git_commands: gitMap.commands || gitMap.build || str(meta.git_commands) || str(meta.build),
+    postinstall: list(meta.postinstall).join("\n"),
+    app_url: appUrl,
+    app_bundle: str(appMap.bundle) || str(appMap.name),
+    release_assets: assets,
+    warnings,
+  };
+}
+
+function assetSuffix(name: string): string {
+  const lower = name.toLowerCase();
+  if (lower.endsWith(".tar.gz")) return ".tar.gz";
+  return lower.match(/\.[^.]+$/)?.[0] ?? "";
 }
 
 function parseGithubUrl(input: string): { owner: string; repo: string } | null {

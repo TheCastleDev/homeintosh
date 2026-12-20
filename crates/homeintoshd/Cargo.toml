@@ -10,6 +10,7 @@ path = "src/main.rs"
 [dependencies]
 homeintosh-core = { path = "../homeintosh-core" }
 anyhow = "1"
+futures-util = "0.3"
 axum = { version = "0.8", features = ["ws"] }
 clap = { version = "4", features = ["derive", "env"] }
 serde = { version = "1", features = ["derive"] }

@@ -58,6 +58,9 @@ pub async fn install(
     variant: Option<&str>,
     progress: ProgressFn,
 ) -> Result<InstallRecord> {
+    let mut resolved_recipe = recipe.clone();
+    crate::forge::resolve_recipe(&mut resolved_recipe).await?;
+    let recipe = &resolved_recipe;
     let variant = variant
         .map(ToString::to_string)
         .or_else(|| recipe.default_variant().map(ToString::to_string))
@@ -362,6 +365,24 @@ async fn install_app(
         recipe.name
     )));
 
+    let selector = variant.bundle.as_deref();
+    if let Some(local_path) = url.strip_prefix("file://") {
+        let bundle = PathBuf::from(local_path);
+        if bundle.is_dir() && bundle.extension().and_then(|ext| ext.to_str()) == Some("app") {
+            let dest = copy_app_to_applications(&bundle, progress.clone())?;
+            return Ok(InstallRecord {
+                id: recipe.id.clone(),
+                version: recipe.version.clone(),
+                variant: "app".into(),
+                path: dest,
+                binaries: Vec::new(),
+                installed_at: InstallRecord::now(),
+                recipe: Some(recipe.raw.clone()),
+            });
+        }
+        bail!("local app source `{local_path}` is not an .app bundle");
+    }
+
     let tmp = home.tmp_dir().join(format!(
         "{}-{}-app",
         recipe.id,
@@ -393,17 +414,21 @@ async fn install_app(
             bail!("could not mount `{}`", filename);
         }
         mount_point = Some(mount.clone());
-        find_app_bundle(&mount, &recipe.id)
+        find_app_bundle(&mount, &recipe.id, selector)
     } else if lower.ends_with(".zip") {
         progress(Progress::Stage("unpacking app".into()));
         extract_zip(&download_path, &extract_dir)?;
-        find_app_bundle(&extract_dir, &recipe.id)
+        find_app_bundle(&extract_dir, &recipe.id, selector)
     } else if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
         progress(Progress::Stage("unpacking app".into()));
         let file = std::fs::File::open(&download_path)?;
         let mut archive = tar::Archive::new(GzDecoder::new(file));
         archive.unpack(&extract_dir).context("extracting app archive")?;
-        find_app_bundle(&extract_dir, &recipe.id)
+        find_app_bundle(&extract_dir, &recipe.id, selector)
+    } else if lower.ends_with(".app") && is_zip_archive(&download_path)? {
+        progress(Progress::Stage("unpacking app bundle".into()));
+        extract_zip(&download_path, &extract_dir)?;
+        find_app_bundle(&extract_dir, &recipe.id, selector)
     } else {
         None
     };
@@ -411,7 +436,7 @@ async fn install_app(
     let result = match bundle {
         Some(bundle) => copy_app_to_applications(&bundle, progress.clone()),
         None => Err(anyhow::anyhow!(
-            "`{}` does not contain a .app bundle (expected a .dmg, .zip or .tar.gz)",
+            "`{}` does not contain the requested .app bundle (expected a .app, .dmg, .zip or .tar.gz)",
             filename
         )),
     };
@@ -436,9 +461,17 @@ async fn install_app(
     })
 }
 
-fn find_app_bundle(root: &Path, id: &str) -> Option<PathBuf> {
+fn find_app_bundle(root: &Path, id: &str, selector: Option<&str>) -> Option<PathBuf> {
     let mut found = Vec::new();
     collect_apps(root, 0, &mut found);
+    if let Some(selector) = selector.map(str::trim).filter(|value| !value.is_empty()) {
+        let selector_path = Path::new(selector);
+        return found
+            .iter()
+            .find(|path| path.file_name().and_then(|name| name.to_str()) == Some(selector))
+            .or_else(|| found.iter().find(|path| path.strip_prefix(root).ok() == Some(selector_path)))
+            .cloned();
+    }
     found
         .iter()
         .find(|path| {
@@ -449,6 +482,14 @@ fn find_app_bundle(root: &Path, id: &str) -> Option<PathBuf> {
         })
         .cloned()
         .or_else(|| found.into_iter().next())
+}
+
+fn is_zip_archive(path: &Path) -> Result<bool> {
+    let mut file = std::fs::File::open(path)?;
+    let mut signature = [0u8; 4];
+    use std::io::Read;
+    let count = file.read(&mut signature)?;
+    Ok(count >= 2 && signature[0..2] == [0x50, 0x4b])
 }
 
 fn collect_apps(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {

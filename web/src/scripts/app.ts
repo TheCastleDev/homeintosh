@@ -26,8 +26,9 @@ interface Recipe {
   comment_count: number;
   bin: { url: string } | null;
   git: { url: string; rev: string; commands: string } | null;
-  app: { url: string } | null;
+  app: { url: string; bundle?: string } | null;
   postinstall: string[];
+  forge: string | null;
 }
 
 interface CommentRecord {
@@ -99,6 +100,8 @@ interface Draft {
   icon_data_url: string;
   bin_url: string;
   app_url: string;
+  app_bundle: string;
+  forge_url: string;
   git_url: string;
   git_rev: string;
   git_commands: string;
@@ -437,7 +440,8 @@ function installedRecord(recipeId: string): AgentInstalled | null {
 
 function hasUpdate(recipe: Recipe): boolean {
   const record = installedRecord(recipe.id);
-  return Boolean(record && recipe.version && record.version !== recipe.version);
+  const normalize = (version: string) => version.trim().replace(/^[vV]/, "");
+  return Boolean(record && recipe.version && normalize(record.version) !== normalize(recipe.version));
 }
 
 function activeJob(recipeId: string): Job | null {
@@ -1012,7 +1016,8 @@ function renderRecipeDialog(): void {
             ${recipe.owner_handle ? `<span>Mantenida por ${escapeHtml(recipe.owner_handle)}</span><span class="sep">·</span>` : ""}
             <span>${escapeHtml(recipe.id)}</span>
             ${recipe.homepage ? `<span class="sep">·</span><a href="${safeUrl(recipe.homepage)}" target="_blank" rel="noreferrer noopener">Sitio web ↗</a>` : ""}
-            ${recipe.github ? `<span class="sep">·</span><a href="${safeUrl(recipe.github)}" target="_blank" rel="noreferrer noopener">GitHub ↗</a>` : ""}
+            ${recipe.github ? `<span class="sep">·</span><a href="${safeUrl(recipe.github)}" target="_blank" rel="noreferrer noopener">Repositorio ↗</a>` : ""}
+            ${recipe.forge && recipe.forge !== recipe.github ? `<span class="sep">·</span><a href="${safeUrl(recipe.forge)}" target="_blank" rel="noreferrer noopener">Releases ↗</a>` : ""}
           </p>
         </div>
         <button class="fav-btn${favorite ? " is-on" : ""}" type="button" data-action="favorite" data-id="${escapeHtml(recipe.id)}" aria-label="Favorito" title="Favorito" style="margin-left:auto">${favorite ? "♥" : "♡"}</button>
@@ -1708,15 +1713,17 @@ function resetPublishForm(): void {
 function fillPublishForm(recipe: Recipe): void {
   el<HTMLInputElement>("f-id").value = recipe.id;
   el<HTMLInputElement>("f-name").value = recipe.name;
-  el<HTMLInputElement>("f-version").value = recipe.version;
+  el<HTMLInputElement>("f-version").value = frontmatterScalar(recipe.md, "version") || recipe.version;
   el<HTMLInputElement>("f-creator").value = recipe.creator;
   el<HTMLInputElement>("f-description").value = recipe.description;
   el<HTMLInputElement>("f-homepage").value = recipe.homepage ?? "";
   el<HTMLInputElement>("f-license").value = recipe.license ?? "";
+  el<HTMLInputElement>("f-forge-url").value = recipe.forge ?? recipe.github ?? "";
   el<HTMLInputElement>("f-apple-silicon").checked = (recipe.architectures ?? ["intel"]).includes("apple-silicon");
   el<HTMLInputElement>("f-tags").value = recipe.tags.join(", ");
   el<HTMLInputElement>("f-bin-url").value = recipe.bin?.url ?? "";
   el<HTMLInputElement>("f-app-url").value = recipe.app?.url ?? "";
+  el<HTMLInputElement>("f-app-bundle").value = recipe.app?.bundle ?? "";
   el<HTMLInputElement>("f-git-url").value = recipe.git?.url ?? "";
   el<HTMLInputElement>("f-git-rev").value = recipe.git?.rev ?? "";
   el<HTMLTextAreaElement>("f-git-commands").value = recipe.git?.commands ?? "";
@@ -1728,6 +1735,15 @@ function fillPublishForm(recipe: Recipe): void {
   if (recipe.has_icon) {
     preview.innerHTML = `<img src="${iconUrl(recipe)}" alt="" />`;
   }
+}
+
+function frontmatterScalar(markdown: string, key: string): string {
+  const match = markdown.match(new RegExp(`^${key}:\\s*(.*?)\\s*$`, "m"));
+  if (!match) return "";
+  const value = match[1];
+  return value.length >= 2 && ((value.startsWith("\"") && value.endsWith("\"")) || (value.startsWith("'") && value.endsWith("'")))
+    ? value.slice(1, -1)
+    : value;
 }
 
 function startEdit(id: string): void {
@@ -1763,7 +1779,7 @@ async function importRecipe(): Promise<void> {
   if (!requireAuth()) return;
   const url = el<HTMLInputElement>("import-url").value.trim();
   if (!url) {
-    toast("Pega el enlace de un repositorio de GitHub.", "error");
+    toast("Pega el enlace de un repositorio de GitHub, GitLab o Codeberg.", "error");
     return;
   }
   const button = el<HTMLButtonElement>("import-btn");
@@ -1784,10 +1800,12 @@ async function importRecipe(): Promise<void> {
     el<HTMLInputElement>("f-description").value = draft.description;
     el<HTMLInputElement>("f-homepage").value = draft.homepage;
     el<HTMLInputElement>("f-license").value = draft.license;
+    el<HTMLInputElement>("f-forge-url").value = draft.forge_url;
     el<HTMLInputElement>("f-apple-silicon").checked = draft.architectures.includes("apple-silicon");
     el<HTMLInputElement>("f-tags").value = draft.tags.join(", ");
     el<HTMLInputElement>("f-bin-url").value = draft.bin_url;
     el<HTMLInputElement>("f-app-url").value = draft.app_url;
+    el<HTMLInputElement>("f-app-bundle").value = draft.app_bundle;
     el<HTMLInputElement>("f-git-url").value = draft.git_url;
     el<HTMLInputElement>("f-git-rev").value = draft.git_rev;
     el<HTMLTextAreaElement>("f-git-commands").value = draft.git_commands;
@@ -1849,9 +1867,11 @@ async function submitPublish(event: Event): Promise<void> {
     architectures: ["intel", ...(el<HTMLInputElement>("f-apple-silicon").checked ? ["apple-silicon"] : [])],
     readme: valueOf("f-readme"),
     github_url: state.importGithub || undefined,
+    forge_url: valueOf("f-forge-url") || undefined,
     icon_data_url: state.iconData || undefined,
     bin_url: binUrl || undefined,
     app_url: appUrl || undefined,
+    app_bundle: valueOf("f-app-bundle") || undefined,
     git_url: gitUrl || undefined,
     git_rev: valueOf("f-git-rev") || undefined,
     git_commands: gitCommands || undefined,

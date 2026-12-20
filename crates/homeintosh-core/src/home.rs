@@ -382,13 +382,12 @@ impl Home {
         }
         let mut recipes = Vec::new();
         for entry in entries {
-            let text = match &entry {
-                serde_json::Value::String(md) => md.clone(),
-                serde_json::Value::Object(map) => map
-                    .get("md")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or_default()
-                    .to_string(),
+            let (text, resolved_version) = match &entry {
+                serde_json::Value::String(md) => (md.clone(), None),
+                serde_json::Value::Object(map) => (
+                    map.get("md").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+                    map.get("version").and_then(|v| v.as_str()).map(ToString::to_string),
+                ),
                 _ => continue,
             };
             if text.trim().is_empty() {
@@ -396,6 +395,9 @@ impl Home {
             }
             match parse_recipe(&text) {
                 Ok(mut recipe) => {
+                    if let Some(version) = resolved_version.filter(|value| !value.is_empty()) {
+                        recipe.version = version;
+                    }
                     recipe.source = Some(source.to_string());
                     recipes.push(recipe);
                 }

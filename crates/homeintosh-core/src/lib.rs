@@ -1,6 +1,7 @@
 //! Homeintosh core: recipes, repositories and installation engine.
 
 pub mod home;
+pub mod forge;
 pub mod install;
 pub mod recipe;
 pub mod state;
